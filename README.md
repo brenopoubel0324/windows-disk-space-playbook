@@ -31,6 +31,12 @@ Get-Date -Format o
 
 Guarde o resumo localmente, fora dos diretórios em limpeza. Se precisar de CSV, exporte apenas os caminhos necessários e salve o arquivo em outro volume, fora do Git. Se o volume medido for o único disponível, guarde só o resumo.
 
+### Evitar a piscada do Terminal no monitor agendado
+
+No Windows 11, uma tarefa que chama `powershell.exe -WindowStyle Hidden` pode exibir brevemente o Windows Terminal. Para iniciar o monitor sem criar um console, use um iniciador do subsistema gráfico do Windows (`winexe`) que execute o PowerShell com `UseShellExecute = false` e `CreateNoWindow = true`. O iniciador deve passar os argumentos do monitor, aguardar sua conclusão e devolver seu código de saída. [Ocorrência no Windows Terminal](https://github.com/microsoft/terminal/issues/12464) · [Inicialização sem console no .NET](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.createnowindow?view=netframework-4.8.1)
+
+Atualize a ação com `Set-ScheduledTask -Action`, preservando a conta, os gatilhos e as configurações da tarefa. Configure o mesmo iniciador no procedimento de instalação do monitor. Em um disparo agendado, confira o código de saída, o horário da nova medição e se alguma janela do Terminal apareceu. [Atualizar uma tarefa agendada](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/set-scheduledtask)
+
 ## Rodar Gradle
 
 O exemplo usa um projeto confiável que contém `gradlew.bat`.

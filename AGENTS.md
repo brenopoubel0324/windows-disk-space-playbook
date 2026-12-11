@@ -17,4 +17,5 @@
 
 - SDKs, caches compartilhados, outros emuladores, worktrees, código, perfis e arquivos pessoais ficam fora da limpeza gerenciada. Para Gradle e SDK, prefira o mecanismo do fornecedor quando a manutenção for fora da rodada.
 - A intervenção no Windows é uma operação separada. Use as interfaces nativas de armazenamento ou o DISM permitido para componentes. Driver Store, recuperação, hibernação, paginação e políticas da máquina exigem uma decisão própria.
+- Ao ajustar a inicialização do monitor agendado, preserve conta, gatilhos, argumentos e configurações. Valide a medição e a ausência de uma janela em um [disparo agendado](README.md#evitar-a-piscada-do-terminal-no-monitor-agendado).
 - Versione código, exemplos sintéticos e instruções. Mantenha configurações locais, APKs, segredos, argumentos sensíveis e logs reais fora do Git. Antes de ampliar a automação, valide num Windows limpo a partir destas instruções.
