@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.log
+*.apk
+*.aab
+config.local.psd1
+Testes-Gradle/
+Testes-Emulador/
+Avds-Descartaveis/
+saidas/

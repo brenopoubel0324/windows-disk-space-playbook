@@ -1,0 +1,56 @@
+# Playbook de espaço em disco no Windows
+
+Inventário, reserva de espaço e descarte ao fim de rodadas Gradle e Android. O fluxo prioriza manter a máquina utilizável durante os testes e guardar o material necessário para repetir um resultado.
+
+O [roteiro para agentes](AGENTS.md) orienta a decisão sobre o que medir, o que executar localmente, quando usar a nuvem e quais evidências permitem descartar uma saída.
+
+## Comece pela verificação
+
+Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou PowerShell 7.
+
+~~~powershell
+.\scripts\Verificar-Espaco.ps1 -Caminhos @((Get-Location).Path, $env:TEMP) -MargemGiB 30 -PicoGiB 8
+~~~
+
+Esse comando é de leitura. As entradas gerenciadas usam a mesma conta. No exemplo são necessários **38 GiB livres** antes da rodada para reservar 30 GiB após o pico previsto de 8 GiB. Ajuste o pico pelo tipo de build. Cada volume fixo envolvido inclui a reserva completa, inclusive o volume do Windows. Uma rodada concorrente do playbook no mesmo volume é recusada. Programas externos continuam capazes de consumir espaço.
+
+## Rodar Gradle
+
+O exemplo usa um projeto confiável que contém `gradlew.bat`.
+
+~~~powershell
+.\scripts\Executar-TesteGradle.ps1 -Projeto 'C:\Projetos\MeuApp' -ArgumentosGradle @(':app:testDebugUnitTest')
+~~~
+
+A variável `BRENO_ANDROID_EVIDENCIAS` fornece um destino separado para saídas próprias do roteiro Gradle. Passe `-EvidenciasObrigatorias @('relatorio.json')` quando a rodada produzir esse arquivo. O executor reabre as evidências declaradas, confere o SHA-256 e grava o comprovante antes de descartar. As evidências padrão do Gradle e do Android permanecem em `builds` na pasta da rodada.
+
+A lista de descarte cobre bytecode, DEX e objetos sob diretórios de compilação gerada, e certos arquivos do cache de projeto criado com `--project-cache-dir`. Saídas desconhecidas permanecem na rodada, inclusive JSON, XML, CSV, APKs e relatórios em caminhos fora do padrão. O isolamento do Gradle organiza as saídas conhecidas. Use-o com scripts de build confiáveis.
+
+## Rodar em um Android Emulator descartável
+
+Instale JDK 17, Python 3.11 ou mais recente, Android Emulator com aceleração, Platform Tools, Command-line Tools e a imagem do perfil. Use `-Sdk`, `-JavaHome` e `-Python`, as variáveis habituais, ou uma cópia local de `scripts/config.exemplo.psd1` chamada `config.local.psd1`.
+
+~~~powershell
+.\scripts\Executar-TesteEmulador.ps1 -Bancada Android36 -Executavel powershell.exe -Argumentos @(
+    '-NoProfile', '-File', 'C:\Projetos\MeuApp\testar.ps1'
+) -EvidenciasObrigatorias @('relatorio.json', 'app-debug.apk')
+~~~
+
+Use `$env:ANDROID_SERIAL` e o ADB de `$env:ANDROID_LAB_ADB` com `-s` para atuar somente no alvo iniciado. Grave os arquivos declarados em `$env:ANDROID_LAB_EVIDENCE`, que é a pasta `artefatos` da rodada. `-SomenteLogs` serve para uma rodada que só produz logs. Os perfis são `Android36` (Pixel 6, imagem default), `Android37` (Pixel 7, Google APIs) e os aliases `Atlas`, `Talos` e `WatchReserve-Companion`.
+
+O executor grava os hashes em `evidencias-verificadas.json` antes do descarte e os confere de novo na retomada. Quando uma evidência esperada falta, ele mantém os dados do AVD e registra a pendência. Inclua o relatório ou APK esperado também nas saídas de falha, quando o teste chegou a executar.
+
+Os registros locais ficam em `%LOCALAPPDATA%\Gerenciador-Espaco-SSD` por padrão. Passe `-Dados` para usar outro destino local. Consulte `Execucao.json` para distinguir teste e limpeza. O código não zero do teste é preservado. Uma rodada com teste bem-sucedido e limpeza pendente retorna `2`, e o registro confirma o motivo.
+
+## Validar e ampliar a adoção
+
+~~~powershell
+powershell.exe -NoProfile -File .\tests\Testar-Playbook.ps1
+python -B -m unittest discover -s tests -p test_disposable_avd.py
+~~~
+
+Os testes sintéticos cobrem preservação quando falta uma evidência, falha com código do teste preservado, recuperação do AVD após interrupção, concorrência no mesmo volume e recusa por espaço insuficiente. O fechamento do Gradle cobre o término normal e seus erros. Uma interrupção forçada do PowerShell deixa as saídas para inspeção. O pré-voo e o descarte de AVDs são para Windows. Valide as dependências e um cenário real representativo numa segunda instalação antes da adoção mais ampla.
+
+Na validação inicial em Windows 11, as provas de PowerShell passaram nas versões 5.1 e 7, e os seis testes Python passaram. Uma rodada real na API 36 abriu um APK de teste, propagou a falha controlada com código `17` e removeu o AVD após confirmar o APK e o relatório por SHA-256.
+
+Referências da rotina. [Medição com Sysinternals DU](https://learn.microsoft.com/en-us/sysinternals/downloads/du) · [Retenção do Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) · [Android Emulator](https://developer.android.com/studio/run/emulator-commandline) · [Componentes do Windows](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder) · [Franquia do GitHub](https://docs.github.com/en/billing/reference/product-usage-included)

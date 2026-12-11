@@ -1,0 +1,26 @@
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
+def location = System.getenv('BRENO_ANDROID_SAIDAS_GRADLE')
+if (!location) {
+    throw new GradleException('A pasta de saídas da execução não foi informada.')
+}
+File targetRoot = new File(location).canonicalFile
+if (!targetRoot.isDirectory()) {
+    throw new GradleException('A pasta de saídas da execução está indisponível.')
+}
+
+gradle.beforeProject { Project project ->
+    def key = MessageDigest.getInstance('SHA-256')
+        .digest(project.projectDir.canonicalPath.getBytes(StandardCharsets.UTF_8))
+        .encodeHex().toString().take(16)
+    def name = project.name.replaceAll('[^a-zA-Z0-9_.-]', '_').take(40)
+    project.layout.buildDirectory.set(new File(targetRoot, name + '-' + key))
+}
+
+gradle.afterProject { Project project ->
+    File actual = project.layout.buildDirectory.get().asFile.canonicalFile
+    if (actual == targetRoot || !actual.toPath().startsWith(targetRoot.toPath())) {
+        throw new GradleException('O projeto ' + project.path + ' configurou saídas fora da execução.')
+    }
+}
