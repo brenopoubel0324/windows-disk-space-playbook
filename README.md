@@ -20,7 +20,7 @@ Faça uma varredura com o WizTree antes da limpeza e outra ao terminar. Use o me
 
 1. **Antes da limpeza.** Na coluna **Alocado** (**Allocated**), registre a ocupação dos caminhos candidatos. Anote o horário e os bytes livres do volume.
 2. **Depois da limpeza.** Atualize a varredura e registre os mesmos caminhos e o espaço livre. Se uma pasta sumir da lista, confirme a remoção antes de registrar zero.
-3. **Compare.** Subtraia o espaço livre inicial do final para calcular o saldo observado no volume. Por caminho, subtraia o espaço alocado final do inicial para medir a redução. Some apenas caminhos sem sobreposição. Registre atividades concorrentes que afetem a leitura, como builds e atualizações.
+3. **Compare.** Subtraia o espaço livre inicial do final para calcular o saldo observado no volume. Por caminho, subtraia o espaço alocado final do inicial para medir a redução. Some apenas caminhos sem sobreposição. Com hard links, o WizTree pode atribuir os mesmos bytes a outro caminho entre as leituras. Use a variação de `LivreBytes` para conferir o ganho no volume. Registre atividades concorrentes que afetem a leitura, como builds e atualizações.
 
 Para registrar o horário e o campo `LivreBytes`, execute os comandos nas duas medições. Ajuste `C:\` para o caminho em análise e compare a entrada do mesmo volume.
 
@@ -29,7 +29,7 @@ Get-Date -Format o
 .\scripts\Verificar-Espaco.ps1 -Caminhos @('C:\')
 ~~~
 
-Guarde o resumo localmente, fora dos diretórios em limpeza. Se exportar CSV, limite a exportação aos caminhos necessários e mantenha o arquivo fora do Git.
+Guarde o resumo localmente, fora dos diretórios em limpeza. Se precisar de CSV, exporte apenas os caminhos necessários e salve o arquivo em outro volume, fora do Git. Se o volume medido for o único disponível, guarde só o resumo.
 
 ## Rodar Gradle
 
