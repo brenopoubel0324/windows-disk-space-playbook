@@ -14,6 +14,23 @@ Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou Pow
 
 Esse comando é de leitura. As entradas gerenciadas usam a mesma conta. No exemplo são necessários **38 GiB livres** antes da rodada para reservar 30 GiB após o pico previsto de 8 GiB. Ajuste o pico pelo tipo de build. Cada volume fixo envolvido inclui a reserva completa, inclusive o volume do Windows. Uma rodada concorrente do playbook no mesmo volume é recusada. Programas externos continuam capazes de consumir espaço.
 
+## Medir antes e depois da limpeza
+
+Faça uma varredura com o WizTree antes da limpeza e outra ao terminar. Use o mesmo volume, os mesmos filtros, a mesma unidade e o mesmo nível de acesso nas duas leituras. Em NTFS, o modo administrador permite a leitura direta da tabela de arquivos (MFT). Registre as áreas que ficaram fora da leitura. [Guia do WizTree](https://www.diskanalyzer.com/guide)
+
+1. **Antes da limpeza.** Na coluna **Alocado** (**Allocated**), registre a ocupação dos caminhos candidatos. Anote o horário e os bytes livres do volume.
+2. **Depois da limpeza.** Atualize a varredura e registre os mesmos caminhos e o espaço livre. Se uma pasta sumir da lista, confirme a remoção antes de registrar zero.
+3. **Compare.** Subtraia o espaço livre inicial do final para calcular o saldo observado no volume. Por caminho, subtraia o espaço alocado final do inicial para medir a redução. Some apenas caminhos sem sobreposição. Registre atividades concorrentes que afetem a leitura, como builds e atualizações.
+
+Para registrar o horário e o campo `LivreBytes`, execute os comandos nas duas medições. Ajuste `C:\` para o caminho em análise e compare a entrada do mesmo volume.
+
+~~~powershell
+Get-Date -Format o
+.\scripts\Verificar-Espaco.ps1 -Caminhos @('C:\')
+~~~
+
+Guarde o resumo localmente, fora dos diretórios em limpeza. Se exportar CSV, limite a exportação aos caminhos necessários e mantenha o arquivo fora do Git.
+
 ## Rodar Gradle
 
 O exemplo usa um projeto confiável que contém `gradlew.bat`.
