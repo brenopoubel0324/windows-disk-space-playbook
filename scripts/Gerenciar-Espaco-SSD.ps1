@@ -48,6 +48,7 @@ function Get-DirectorySemRedirecionamento([string]$Caminho) {
     $item
 }
 
+$config = @{}
 $labNames = @()
 $configPath = Join-Path $pastaInstalacao 'monitor.local.psd1'
 if (Test-Path -LiteralPath $configPath) {
@@ -360,6 +361,24 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
     [pscustomobject]@{ MedicaoAreas = $anterior; UltimaQuedaPorArea = $ocorrencia; Novas = $medidas }
 }
 
+function Get-EstadoOtimizacao($Anterior, [datetime]$Agora) {
+    if ($config.OtimizarSSD -isnot [bool] -or !$config.OtimizarSSD) { return $null }
+    try {
+        if ($Anterior.ReverUtc -and ([datetime]$Anterior.ConsultaUtc).ToUniversalTime() -le $Agora -and
+            ([datetime]$Anterior.ReverUtc).ToUniversalTime() -gt $Agora -and
+            ([datetime]$Anterior.ReverUtc).ToUniversalTime() -le $Agora.AddDays(1)) { return $Anterior }
+        $arquivo = Join-Path $pastaInstalacao 'Otimizar-Unidade.ps1'
+        $helper = Get-Item -LiteralPath $arquivo -Force -ErrorAction Stop
+        if ($helper -isnot [IO.FileInfo] -or ($helper.Attributes -band $atributosIgnorados) -or
+            !(Get-DirectorySemRedirecionamento $pastaInstalacao)) { throw 'Roteiro de otimização redirecionado.' }
+        & $arquivo -Acao Verificar
+    } catch {
+        [pscustomobject]@{
+            ConsultaUtc = $Agora.ToString('o'); ReverUtc = $Agora.AddDays(1).ToString('o')
+            Situacao = 'Indisponivel'; Motivo = $_.Exception.Message
+        }
+    }
+}
 function Invoke-Verificacao([switch]$Instalacao) {
     $duracao = [Diagnostics.Stopwatch]::StartNew()
     $agora = [datetime]::UtcNow
@@ -462,6 +481,7 @@ function Invoke-Verificacao([switch]$Instalacao) {
         LivreBytes = $livre
         LivreGiB = ConvertTo-GiB $livre
         Esquema = 2
+        Otimizacao = Get-EstadoOtimizacao $estado.Otimizacao $agora
         DuracaoMs = $duracao.ElapsedMilliseconds
         FalhasBusca = @(@($avisosBusca) + $script:falhasBusca | Where-Object { $_ } | Select-Object -Unique)
         HistoricoDiario = @(Update-Historico $estado $agora $livre $rastreamento.Novas)
@@ -502,6 +522,11 @@ function Install-Tarefa([string]$Origem) {
     }
     if ((Get-Item -LiteralPath $scriptInstalado -Force -ErrorAction SilentlyContinue).Attributes -band $atributosIgnorados) {
         throw 'O arquivo de destino da tarefa está redirecionado.'
+    }
+    if ($config.OtimizarSSD -eq $true -and $Origem -ne $scriptInstalado) {
+        $destino = Join-Path $pastaInstalacao 'Otimizar-Unidade.ps1'
+        if (Test-Path -LiteralPath $destino) { throw 'Confira o roteiro de otimização já instalado.' }
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Otimizar-Unidade.ps1') -Destination $destino
     }
     if ($Origem -ne $scriptInstalado) {
         if (Test-Path -LiteralPath $scriptInstalado) { throw 'Instalação existente. Faça backup antes de atualizar.' }

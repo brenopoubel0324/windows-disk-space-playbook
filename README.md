@@ -61,6 +61,24 @@ A tarefa verifica o volume do Windows no logon e a cada cinco minutos. Abaixo de
 
 A tarefa exige `ram.img` como único arquivo em `snapshots/default_boot`, idade mínima de uma hora, AVD identificado no registro de lançamento, ausência de emulador, trava exclusiva e nova conferência do arquivo. Aceita `-no-snapshot` ou as duas opções `-no-snapshot-load` e `-no-snapshot-save` juntas. [Opções do Android Emulator](https://developer.android.com/studio/run/emulator-commandline)
 
+### Otimização semanal do SSD
+
+O [controle de ReTrim](scripts/Otimizar-Unidade.ps1) é opcional. Consulte primeiro a configuração. Se a tarefa de otimização do Windows estiver habilitada, deixe o Windows cuidar dela. Este controle atende máquinas em que a tarefa nativa está desligada e a manutenção global precisa permanecer como está. Ele não altera políticas do computador nem o Sensor de Armazenamento.
+
+~~~powershell
+.\scripts\Otimizar-Unidade.ps1 -Acao Consultar
+~~~
+
+1. Para usar a alternativa, confira o código e execute `.\scripts\Otimizar-Unidade.ps1 -Acao Instalar` uma vez como administrador na mesma conta do monitor. O registro recusa substituir uma tarefa existente.
+2. Ative `OtimizarSSD = $true` na tabela de `monitor.local.psd1`, preservando as demais opções. O instalador do monitor copia o auxiliar quando a opção está ativa. Numa instalação existente, salve uma cópia dos arquivos anteriores e atualize os dois scripts na pasta instalada antes de ligar a opção.
+3. Confira `Otimizacao` em `Estado.json` após um disparo. Para consultar a situação atual sem solicitar manutenção, repita a consulta acima. Para desfazer, desligue a opção e execute `.\scripts\Otimizar-Unidade.ps1 -Acao Remover` como administrador.
+
+O monitor decide **quando** solicitar a operação enquanto a conta está conectada. A ação `Playbook SSD - ReTrim` fica sem gatilho próprio. Ela executa como SYSTEM apenas o [defrag.exe com /L](https://learn.microsoft.com/windows-server/administration/windows-commands/defrag) do Windows no volume do sistema. O Agendador concede à conta indicada leitura e execução da ação. O monitor e os scripts de usuário continuam sem elevação. A opção é para SSD local NTFS de conexão NVMe, SATA ou ATA. [ReTrim](https://learn.microsoft.com/powershell/module/storage/optimize-volume) informa ao SSD quais blocos estão livres. Não conte essa operação como espaço recuperado.
+
+O monitor consulta a tarefa nativa e o último sucesso do volume no máximo a cada 24 horas em condições normais. A partir de sete dias sem sucesso, verifica alimentação externa, tipo e saúde do disco, TRIM, processos de teste e reserva do volume. Se houver impedimento, adia por duas horas. A verificação é pontual e outros aplicativos podem começar depois. Ao completar 14 dias sem sucesso confirmado, registra `Atrasada` e tenta recuperar a manutenção nas mesmas condições, com intervalo mínimo de 24 horas entre inícios. Se a tarefa nativa voltar a ser habilitada, a alternativa cede a ela.
+
+`Solicitada` indica pedido ao Agendador. Após 30 minutos, o monitor busca a confirmação. Só um evento 258 de ReTrim para o volume correto conta como sucesso. O reconhecimento cobre os nomes da operação em português do Brasil e inglês nos 256 eventos de ID 258 mais recentes do provedor. Sem histórico reconhecido, confira o log e faça a primeira otimização pelo Windows antes de depender da rotina. Ação alterada, acesso indisponível ou monitor desligado exigem revisão. Para evitar duplicidade, não configure outro gatilho no Agendador.
+
 ### Ler o histórico
 
 ~~~powershell
@@ -127,6 +145,7 @@ Se faltar evidência ou a execução for interrompida, o marcador `pendente-<has
 ## Validar e ampliar a adoção
 
 ~~~powershell
+powershell.exe -NoProfile -File .\tests\Testar-Otimizacao.ps1
 powershell.exe -NoProfile -File .\tests\Testar-Monitor.ps1
 powershell.exe -NoProfile -File .\tests\Testar-Bancada.ps1
 powershell.exe -NoProfile -File .\tests\Testar-Persistente.ps1
