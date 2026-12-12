@@ -70,7 +70,7 @@ $estado.MedicaoAreas.Areas | Format-Table Area,BytesLogicos,Motivo,UltimoValidoU
 $estado.HistoricoDiario | Format-Table Dia,Area,Minimo,Pico,SaldoDia,Variacao7Dias
 ~~~
 
-O histórico local mantém até oito datas. Cada linha guarda o primeiro e o último valor válidos do dia, mínimo, pico e variação desde a primeira leitura. A comparação semanal usa a última leitura da mesma área sete dias antes e fica vazia sem referência. A linha `LivreBytes` mede a folga do volume. Outras linhas medem bytes lógicos, sujeitos a arquivos esparsos e hard links. Não some as áreas para estimar espaço recuperado. Consulte `UltimaLimpeza.VariacaoLivreBytes` e compare o volume também após outra rodada.
+O histórico local mantém até oito datas. Cada linha guarda o primeiro e o último valor válidos do dia, mínimo, pico e variação desde a primeira leitura. A comparação semanal usa a última leitura da mesma área sete dias antes e fica vazia sem referência. A linha `LivreBytes` mede a folga do volume. Outras linhas medem bytes lógicos, sujeitos a arquivos esparsos e hard links. Não some as áreas para estimar espaço recuperado. Após remover RAM, o monitor atualiza a referência de espaço e das pastas para detectar uma nova queda no intervalo seguinte. Consulte `UltimaLimpeza.VariacaoLivreBytes` e compare o volume também após outra rodada.
 
 `FalhasBusca` indica descoberta incompleta. Um valor nulo com `Motivo` significa medição indisponível. Consulte `UltimoValido` e seu horário. A tarefa limita o tempo de busca e medição e salva o estado por substituição atômica. O registro de queda mostra correlação temporal, sem atribuir a um processo toda a variação do disco.
 

@@ -302,7 +302,7 @@ function Measure-SSDTrackArea([string]$Caminho) {
     return $bytes
 }
 
-function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda, [System.Collections.IDictionary]$Pastas) {
+function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda, [System.Collections.IDictionary]$Pastas, [switch]$Atualizar) {
     $anterior = $Estado.MedicaoAreas
     $ocorrencia = $Estado.UltimaQuedaPorArea
     $novo = $null -eq $anterior
@@ -314,7 +314,7 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
 
     $medidas = @()
     $orcamento = [Diagnostics.Stopwatch]::StartNew()
-    if ($novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
+    if ($Atualizar -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
         $medidas = @(foreach ($nome in $Pastas.Keys) {
             $base = $anterior.Areas | Where-Object Area -eq $nome | Select-Object -First 1
             if ($orcamento.Elapsed.TotalSeconds -gt 60) {
@@ -399,11 +399,6 @@ function Invoke-Verificacao([switch]$Instalacao) {
         foreach ($alvo in $avds) { $pastas[$alvo.Area] = $alvo.Pasta.FullName }
     }
     if ($migrar -and $estado) { $estado.PSObject.Properties.Remove('MedicaoAreas') }
-    $rastreamento = Get-SSDTrackState $estado $agora $antes $queda $pastas
-
-    $avisosBusca = if ($migrar -or $analise -or $rastreamento.Novas.Count) {
-        @($script:falhasBusca)
-    } else { @($estado.FalhasBusca) }
     $ultimaAnalise = $estado.UltimaAnaliseUtc
     $ultimaLimpeza = $estado.UltimaLimpeza
     $estimativa = $estado.CandidatosGiB
@@ -439,6 +434,13 @@ function Invoke-Verificacao([switch]$Instalacao) {
             Arquivos = $remocoes
         }
     }
+
+    # Após limpar, a referência deve refletir a nova folga e as pastas já reduzidas.
+    $rastreamento = Get-SSDTrackState $estado $agora $livre $queda $pastas -Atualizar:($remocoes.Count -gt 0)
+
+    $avisosBusca = if ($migrar -or $analise -or $rastreamento.Novas.Count) {
+        @($script:falhasBusca)
+    } else { @($estado.FalhasBusca) }
 
     if ($analise -and $estimativa -gt 0 -and $LimparQuickBoot -and !$adiamento) {
         $adiamento = if ($livre -ge $limiteLimpeza) { 'Margem atingida' } else { 'Trava ou revalidação pendente' }

@@ -73,6 +73,10 @@ try {
     Confirmar (![IO.File]::Exists($ram) -and [IO.File]::Exists($dados)) 'Descarte incorreto.'
     $teste = [ordered]@{ Rodada = $avd }
     $inicial = Get-SSDTrackState $null $agora 50GB 0 $teste
+    $apos = Get-SSDTrackState $inicial $agora.AddMinutes(5) 53GB 0 $teste -Atualizar
+    Confirmar ($apos.MedicaoAreas.LivreBytes -eq 53GB) 'Base anterior ao descarte.'
+    $queda = Get-SSDTrackState $apos $agora.AddMinutes(10) 50GB 3GB $teste
+    Confirmar ($queda.UltimaQuedaPorArea.QuedaLivreGiB -eq 3) 'Queda mascarada pela limpeza.'
     $ref = $inicial.MedicaoAreas.Areas[0].BytesLogicos
     $teste.Rodada = Join-Path $local 'nao-existe'
     $parcial = Get-SSDTrackState $inicial $agora.AddMinutes(16) 47GB 3GB $teste
