@@ -31,6 +31,53 @@ Get-Date -Format o
 
 Guarde o resumo localmente, fora dos diretórios em limpeza. Se precisar de CSV, exporte apenas os caminhos necessários e salve o arquivo em outro volume, fora do Git. Se o volume medido for o único disponível, guarde só o resumo.
 
+## Criar uma bancada sem duplicar APKs
+
+Para uma revisão ou teste que dispensa APKs históricos, crie um diretório novo a partir de um commit. No Codex, use a pasta reservada às worktrees, uma branch com prefixo `codex/` e vincule a bancada ao chat depois da criação.
+
+~~~powershell
+$destino = Join-Path $env:USERPROFILE '.codex\worktrees\rodada-01\MeuApp'
+.\scripts\Nova-Bancada.ps1 -Projeto 'C:\Projetos\MeuApp' -Destino $destino -Revisao HEAD -Branch codex/rodada-01
+~~~
+
+O comando usa [git worktree add --no-checkout](https://git-scm.com/docs/git-worktree) e configura o [checkout seletivo](https://git-scm.com/docs/git-sparse-checkout) antes de materializar os arquivos. Omite apenas os APKs rastreados sob `artifacts/` na raiz, inclusive em subpastas. O Git pode ativar a extensão de configuração por worktree. A seleção vale só para a nova bancada. O script recusa destinos existentes, deixa alterações locais na origem e informa o SHA e a quantidade omitida. Sem `-Branch`, usa HEAD destacado.
+
+A regra vale para novas bancadas criadas por essa entrada. Use um checkout completo se a tarefa precisar de todo o histórico. Para recuperar uma versão específica na bancada, use `git restore --ignore-skip-worktree-bits --source=HEAD --worktree -- artifacts/versao.apk` somente se o destino estiver ausente. Para voltar à seleção completa, confira a folga e use `git sparse-checkout disable` na bancada. Nunca deduplique APKs já existentes pelo nome ou pelo tamanho.
+
+## Monitor de espaço livre
+
+O monitor do Windows x64 pode ser usado sem Android. A instalação usa o compilador C# do .NET Framework 4.x e o Agendador de Tarefas. Execute na conta que usará o monitor. A simulação e a consulta de estado são de leitura.
+
+~~~powershell
+$base = Join-Path $env:LOCALAPPDATA 'Gerenciador-Espaco-SSD'
+.\scripts\Gerenciar-Espaco-SSD.ps1 -Acao Simular
+.\scripts\Gerenciar-Espaco-SSD.ps1 -Acao Instalar
+.\scripts\Gerenciar-Espaco-SSD.ps1 -Acao Status
+~~~
+
+Para ativar a limpeza automática em uma **instalação nova**, crie antes a pasta `$base`, copie [monitor.exemplo.psd1](scripts/monitor.exemplo.psd1) para `$base\monitor.local.psd1` e ajuste `Laboratorios`. Use apenas nomes de pastas exclusivas de teste diretamente em `%LOCALAPPDATA%`. Confira `-Acao Simular` e use `-Acao Instalar -LimparQuickBoot` no lugar da instalação acima. A instalação faz uma primeira verificação. Sem a opção, a tarefa só monitora. A configuração privada fica fora do Git.
+
+A tarefa verifica o volume do Windows no logon e a cada cinco minutos. Abaixo de 60 GiB, avalia candidatos a cada 15 minutos e retoma pendências após o fechamento dos emuladores. Abaixo de 30 GiB, o nível é crítico. A janela de queda recente é de 30 minutos. As medições por área ocorrem a cada 15 minutos ou ao investigar uma queda comparável. A descoberta em largura percorre as raízes autorizadas e ignora redirecionamentos, itens offline e árvores de ferramentas e build. SDKs, discos de dados e snapshots com arquivos adicionais ficam preservados.
+
+A tarefa exige `ram.img` como único arquivo em `snapshots/default_boot`, idade mínima de uma hora, AVD identificado no registro de lançamento, ausência de emulador, trava exclusiva e nova conferência do arquivo. Aceita `-no-snapshot` ou as duas opções `-no-snapshot-load` e `-no-snapshot-save` juntas. [Opções do Android Emulator](https://developer.android.com/studio/run/emulator-commandline)
+
+### Ler o histórico
+
+~~~powershell
+$estado = Get-Content -LiteralPath "$base\Estado.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$estado | Select-Object HorarioUtc,LivreGiB,DuracaoMs,Adiamento,FalhasBusca
+$estado.MedicaoAreas.Areas | Format-Table Area,BytesLogicos,Motivo,UltimoValidoUtc
+$estado.HistoricoDiario | Format-Table Dia,Area,Minimo,Pico,SaldoDia,Variacao7Dias
+~~~
+
+O histórico local mantém até oito datas. Cada linha guarda o primeiro e o último valor válidos do dia, mínimo, pico e variação desde a primeira leitura. A comparação semanal usa a última leitura da mesma área sete dias antes e fica vazia sem referência. A linha `LivreBytes` mede a folga do volume. Outras linhas medem bytes lógicos, sujeitos a arquivos esparsos e hard links. Não some as áreas para estimar espaço recuperado. Consulte `UltimaLimpeza.VariacaoLivreBytes` e compare o volume também após outra rodada.
+
+`FalhasBusca` indica descoberta incompleta. Um valor nulo com `Motivo` significa medição indisponível. Consulte `UltimoValido` e seu horário. A tarefa limita o tempo de busca e medição e salva o estado por substituição atômica. O registro de queda mostra correlação temporal, sem atribuir a um processo toda a variação do disco.
+
+### Atualização e reversão
+
+A instalação recusa substituir uma tarefa existente. Antes de atualizar, salve a definição XML da tarefa e uma cópia dos arquivos instalados. Confira a conta, a configuração e a compatibilidade do iniciador. Com a tarefa ociosa, substitua o script instalado pela revisão validada e verifique o próximo disparo. Para reverter, restaure a cópia anterior e confira a próxima leitura. Para remover o agendamento próprio, use `-Acao Desinstalar`. Os arquivos locais e o histórico permanecem para inspeção. A instalação espera um destino sem executável ou script anterior.
+
 ### Evitar a piscada do Terminal no monitor agendado
 
 No Windows 11, uma tarefa que chama `powershell.exe -WindowStyle Hidden` pode exibir brevemente o Windows Terminal. Para iniciar o monitor sem criar um console, use um iniciador do subsistema gráfico do Windows (`winexe`) que execute o PowerShell com `UseShellExecute = false` e `CreateNoWindow = true`. O iniciador deve passar os argumentos do monitor, aguardar sua conclusão e devolver seu código de saída. [Ocorrência no Windows Terminal](https://github.com/microsoft/terminal/issues/12464) · [Inicialização sem console no .NET](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.createnowindow?view=netframework-4.8.1)
@@ -65,14 +112,29 @@ O executor grava os hashes em `evidencias-verificadas.json` antes do descarte e 
 
 Os registros locais ficam em `%LOCALAPPDATA%\Gerenciador-Espaco-SSD` por padrão. Passe `-Dados` para usar outro destino local. Consulte `Execucao.json` para distinguir teste e limpeza. O código não zero do teste é preservado. Uma rodada com teste bem-sucedido e limpeza pendente retorna `2`, e o registro confirma o motivo.
 
+## Testar em uma bancada persistente
+
+Para cenários que dependam de estado existente, reserve um AVD de teste autorizado no monitor e use um roteiro PowerShell confiável que inicie e encerre **seu próprio** emulador. Use `-read-only` e desative a leitura e a gravação de snapshots. O roteiro recebe `ANDROID_LAB_AVD_PATH` e deve gravar as evidências em `ANDROID_LAB_EVIDENCE`. O executor não encerra processos alheios.
+
+~~~powershell
+.\scripts\Executar-TestePersistente.ps1 -Avd "$env:LOCALAPPDATA\LaboratorioAndroid\avd\exemplo.avd" -Roteiro 'C:\Projetos\MeuApp\teste.ps1' -EvidenciasObrigatorias @('relatorio.xml')
+~~~
+
+O executor reserva espaço, mantém os logs e valida as evidências por SHA-256, inclusive na falha. Só tenta remover imediatamente uma RAM nova da rodada após confirmar o lançamento e o encerramento. Uma RAM anterior não é descartada pelo executor. A rotina periódica continua com o limite de uma hora e as próprias verificações. Consulte `Testes-Persistentes\<id>\Execucao.json`. A falha do teste mantém seu código. Sucesso com pendência devolve 2.
+
+Se faltar evidência ou a execução for interrompida, o marcador `pendente-<hash>.txt` aponta para o registro e impede o monitor de descartar a RAM do perfil. Confira esse registro, recupere as evidências, verifique o estado do AVD e encerre os processos da rodada antes de retirar apenas o marcador correspondente. O teste não substitui o executor de AVD descartável para cenários sem estado.
+
 ## Validar e ampliar a adoção
 
 ~~~powershell
+powershell.exe -NoProfile -File .\tests\Testar-Monitor.ps1
+powershell.exe -NoProfile -File .\tests\Testar-Bancada.ps1
+powershell.exe -NoProfile -File .\tests\Testar-Persistente.ps1
 powershell.exe -NoProfile -File .\tests\Testar-Playbook.ps1
 python -B -m unittest discover -s tests -p test_disposable_avd.py
 ~~~
 
-Os testes sintéticos cobrem preservação quando falta uma evidência, falha com código do teste preservado, recuperação do AVD após interrupção, concorrência no mesmo volume e recusa por espaço insuficiente. O fechamento do Gradle cobre o término normal e seus erros. Uma interrupção forçada do PowerShell deixa as saídas para inspeção. O pré-voo e o descarte de AVDs são para Windows. Valide as dependências e um cenário real representativo numa segunda instalação antes da adoção mais ampla.
+Os testes do monitor usam perfis sintéticos, verificam a trava, a descoberta aninhada, o histórico e leituras parciais. O teste Git usa um repositório temporário e verifica os APKs omitidos, a preservação de relatórios e as mudanças da origem. Os testes sintéticos também cobrem preservação quando falta uma evidência, falha com código do teste preservado, recuperação do AVD após interrupção, concorrência no mesmo volume e recusa por espaço insuficiente. O fechamento do Gradle cobre o término normal e seus erros. Uma interrupção forçada do PowerShell deixa as saídas para inspeção. O pré-voo e o descarte de AVDs são para Windows. Valide as dependências e um cenário real representativo numa segunda instalação antes da adoção mais ampla.
 
 Na validação inicial em Windows 11, as provas de PowerShell passaram nas versões 5.1 e 7, e os seis testes Python passaram. Uma rodada real na API 36 abriu um APK de teste, propagou a falha controlada com código `17` e removeu o AVD após confirmar o APK e o relatório por SHA-256.
 

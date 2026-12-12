@@ -8,3 +8,8 @@ Testes-Gradle/
 Testes-Emulador/
 Avds-Descartaveis/
 saidas/
+monitor.local.psd1
+*.exe
+Estado.json
+pendente-*.txt
+Testes-Persistentes/
