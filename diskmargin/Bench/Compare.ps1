@@ -14,7 +14,8 @@ function Measure-App([string]$Name, [int]$Seconds) {
     $exe = (Get-Item -LiteralPath "$Directory/$Name/out/DiskMargin.exe").FullName
     if (Get-Process DiskMargin -ErrorAction SilentlyContinue) { throw 'Instância já ativa.' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
+    $p = Start-Process -FilePath $exe -ArgumentList "$Seconds" -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
+    $sampled = $false
     try {
         $signal = Join-Path (Split-Path $exe) "ready-$($p.Id)"
         $window = $ready = $null
@@ -40,6 +41,7 @@ function Measure-App([string]$Name, [int]$Seconds) {
             $p.Refresh()
             if ($p.HasExited -or !$p.Responding) { throw "Sem resposta em $Name" }
         }
+        $sampled = $true
         [pscustomobject]@{
             App=$Name; WindowMs=$window; ReadyMs=$ready
             PrivateMiB=$p.PrivateMemorySize64 / 1MB; WorkingMiB=$p.WorkingSet64 / 1MB
@@ -48,8 +50,10 @@ function Measure-App([string]$Name, [int]$Seconds) {
         }
     } finally {
         try {
-            if (!$p.HasExited -and $p.Path -eq $exe) { $null = $p.CloseMainWindow() }
-            if (!$p.WaitForExit(8000) -or $p.ExitCode -ne 0) { throw "Encerramento anormal de $Name" }
+            if (!$sampled -and !$p.HasExited -and $p.Path -eq $exe) { $null = $p.CloseMainWindow() }
+            $closed = $p.WaitForExit(10000)
+            if ($sampled -and !$closed) { throw "A janela de $Name não encerrou no prazo." }
+            if ($sampled -and $p.ExitCode -ne 0) { throw "Saída de $Name com código $($p.ExitCode)" }
             if ([IO.File]::Exists($signal)) { Remove-Item -LiteralPath $signal }
         } finally { $p.Dispose() }
     }

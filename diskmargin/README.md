@@ -76,6 +76,8 @@ O [coletor](Bench/Compare.ps1) descarta um aquecimento por versão e executa tr�
 
 O alerta pede nova medição se o aumento superar 15% e atingir pelo menos 100 ms ou 5 MiB. São limites de triagem, sem reprovação automática por ruído. Falha de abertura, histórico ausente, travamento ou saída anormal interrompem o teste. Outra execução de B verifica respostas por um minuto. Ela não comprova estabilidade prolongada.
 
+Cada cópia instrumentada agenda o fechamento da própria janela dois segundos após o período de coleta. O coletor exige saída normal antes da próxima rodada. O executável comum não contém o temporizador e passa por um teste de fechamento externo separado.
+
 Para reaproveitar a bancada, mantenha o [cálculo de medianas](Bench/Statistics.ps1) e seus [testes sem interface](Bench/Test-Statistics.ps1). Adapte a inicialização, o sinal de prontidão e o encerramento ao aplicativo. Para programas na bandeja, meça o primeiro uso do menu separadamente. Não exija uma janela principal nem extrapole medições de tela simulada para o monitor físico.
 
 Para testes físicos, combine antes uma janela de uso. Verifique que nenhum processo do DiskMargin ficou aberto ao sair e que as tarefas do monitor e do ReTrim permanecem inalteradas. Compare a leitura no mesmo instante com `Verificar-Espaco.ps1`. Para validar a compatibilidade sem a interface, rode os testes do playbook descritos no README da raiz.

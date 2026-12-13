@@ -15,6 +15,19 @@ $signal = @'
             bool valid = state is not null && Chart.Children.Count == 8 && IsLoaded &&
                          ChartInfo.Text.Contains("7/8 dias");
             var output = Path.Combine(AppContext.BaseDirectory, $"ready-{Environment.ProcessId}");
+            var args = Environment.GetCommandLineArgs();
+            if (!int.TryParse(args[^1], out var seconds) || seconds is < 0 or > 60)
+                throw new InvalidDataException("Duração inválida.");
+            var timer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(seconds + 2)
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                Close();
+            };
+            timer.Start();
             File.WriteAllText(output + ".tmp", valid ? "ok" : $"loaded={IsLoaded} columns={Chart.Children.Count}");
             File.Move(output + ".tmp", output);
         }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
