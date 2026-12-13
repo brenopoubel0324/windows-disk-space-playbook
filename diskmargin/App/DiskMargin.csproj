@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>DiskMargin</AssemblyName>
+    <RootNamespace>DiskMargin</RootNamespace>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <DebugType>embedded</DebugType>
+    <ApplicationIcon>DiskMargin.ico</ApplicationIcon>
+    <Product>DiskMargin</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/DiskMargin.Core.csproj" />
+    <InternalsVisibleTo Include="WindowsCheck" />
+    <DiagnosticScript Include="../../scripts/Verificar-Espaco.ps1;../../scripts/Compartilhado.ps1;../../scripts/Gerenciar-Espaco-SSD.ps1" />
+    <EmbeddedResource Include="@(DiagnosticScript)" LogicalName="%(Filename)%(Extension)" />
+    <Content Include="@(DiagnosticScript)" Link="scripts/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

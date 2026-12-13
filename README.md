@@ -4,6 +4,8 @@ Inventário, reserva de espaço e descarte ao fim de rodadas Gradle e Android. O
 
 O [roteiro para agentes](AGENTS.md) orienta a decisão sobre o que medir, o que executar localmente, quando usar a nuvem e quais evidências permitem descartar uma saída.
 
+O [DiskMargin](diskmargin/README.md) é uma interface opcional de diagnóstico para Windows x64. Consulte o espaço livre e o histórico, simule uma rodada por volume e confira candidatos Quick Boot e o estado registrado do ReTrim. As rotinas abaixo funcionam sem instalar o painel.
+
 ## Comece pela verificação
 
 Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou PowerShell 7.

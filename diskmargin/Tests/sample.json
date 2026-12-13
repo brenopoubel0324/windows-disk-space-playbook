@@ -1,0 +1,37 @@
+{
+  "Esquema": 2,
+  "Volume": "C:\\",
+  "HorarioUtc": "2026-05-08T16:00:00Z",
+  "LivreBytes": 91751272448,
+  "Situacao": "Normal",
+  "QuedaEmAte30MinGiB": 2.75,
+  "HistoricoDiario": [
+    {"Dia":"2026-05-01","Area":"LivreBytes","Ultimo":101468602368,"HorarioUtc":"2026-05-01T16:00:00Z"},
+    {"Dia":"2026-05-02","Area":"LivreBytes","Ultimo":95899844608,"HorarioUtc":"2026-05-02T16:00:00Z"},
+    {"Dia":"2026-05-03","Area":"LivreBytes","Ultimo":81704943616,"HorarioUtc":"2026-05-03T16:00:00Z"},
+    {"Dia":"2026-05-05","Area":"LivreBytes","Ultimo":75975204864,"HorarioUtc":"2026-05-05T16:00:00Z"},
+    {"Dia":"2026-05-06","Area":"LivreBytes","Ultimo":106568876032,"HorarioUtc":"2026-05-06T16:00:00Z"},
+    {"Dia":"2026-05-07","Area":"LivreBytes","Ultimo":103616086016,"HorarioUtc":"2026-05-07T16:00:00Z"},
+    {"Dia":"2026-05-08","Area":"LivreBytes","Ultimo":91751272448,"HorarioUtc":"2026-05-08T16:00:00Z"},
+    {"Dia":"2026-05-01","Area":"TestesGradle","Ultimo":0,"HorarioUtc":"2026-05-01T16:00:00Z"},
+    {"Dia":"2026-05-08","Area":"TestesGradle","Ultimo":3221225472,"HorarioUtc":"2026-05-08T15:54:00Z"}
+  ],
+  "MedicaoAreas": {
+    "HorarioUtc":"2026-05-08T15:54:00Z",
+    "Areas":[
+      {"Area":"BancadasGit","BytesLogicos":12750684160},
+      {"Area":"TestesGradle","BytesLogicos":3221225472},
+      {"Area":"TempUsuario","BytesLogicos":null,"Motivo":"Sem acesso","UltimoValido":1073741824,"UltimoValidoUtc":"2026-05-06T16:00:00Z"}
+    ]
+  },
+  "UltimaQuedaPorArea":{
+    "HorarioUtc":"2026-05-08T15:54:00Z","QuedaLivreGiB":2.5,
+    "Areas":[{"Area":"TestesGradle","AumentoLogicoGiB":2.15}],
+    "AreasSemComparacao":["BancadasGit","TempUsuario"]
+  },
+  "FalhasBusca":[],
+  "CandidatosGiB":1.2,
+  "UltimaAnaliseUtc":"2026-05-06T14:10:00Z",
+  "UltimaLimpeza":{"HorarioUtc":"2026-05-06T14:10:00Z","VariacaoLivreBytes":-1073741824},
+  "Otimizacao":{"Situacao":"Solicitada","ConsultaUtc":"2026-05-08T15:54:00Z","UltimoSucessoUtc":"2026-05-01T16:00:00Z"}
+}

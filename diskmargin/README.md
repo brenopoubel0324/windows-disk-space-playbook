@@ -1,0 +1,71 @@
+# DiskMargin
+
+Painel opcional em português para Windows x64. O DiskMargin mostra a capacidade dos volumes fixos e ajuda a decidir se há espaço para uma rodada. Funciona sob demanda, com a conta comum do usuário, sem telemetria, instalação de serviço ou nova tarefa agendada. Fechar a janela encerra o aplicativo. Os scripts do playbook continuam independentes.
+
+## Abrir o painel
+
+1. Confira se o **.NET Desktop Runtime 10 x64** está instalado. O comando `dotnet --list-runtimes` deve listar `Microsoft.WindowsDesktop.App 10.0.x`. [Download da Microsoft](https://dotnet.microsoft.com/pt-br/download/dotnet/10.0).
+2. Extraia o ZIP inteiro em uma pasta local. Mantenha a pasta `scripts` junto do executável.
+3. Abra `DiskMargin.exe` sem elevação. Use **Atualizar** para obter outra leitura. O horário no rodapé indica quando a tela foi atualizada.
+
+A compilação de teste não possui assinatura digital. Respeite a política de execução do computador. Se o Windows bloquear os scripts, o painel ainda pode exibir o espaço e o histórico. Para conferir o código e gerar uma cópia local, veja as instruções de compilação abaixo.
+
+## Interpretar os dados
+
+Na versão 0.1.3, o painel começa a ler os volumes e o registro enquanto prepara a janela. A renderização por software vale só para o DiskMargin. Na bancada Windows com Intel Iris Xe, ela reduziu o uso de memória, mas a janela demorou um pouco mais para responder. O resultado pode variar com a máquina e a carga.
+
+**Atualizar** refaz o gráfico mesmo quando a série escolhida continua igual. Se o registro ficar indisponível, o painel remove as colunas antigas até obter uma nova leitura válida.
+
+**Visão geral.** O seletor de volume altera a leitura direta do Windows. Passe o mouse sobre o valor para ver os bytes. Os dados do monitor e o histórico são do volume indicado no registro. O painel lê `%LOCALAPPDATA%\Gerenciador-Espaco-SSD\Estado.json`, esquema 2, sem modificá-lo. Sem registro, continuam disponíveis a capacidade do volume e a simulação.
+
+- Selecione uma área acima do gráfico para acompanhar seu tamanho lógico. Cada coluna representa a última leitura válida daquela data local. Um traço indica falta de leitura válida. O gráfico descarta registros duplicados, futuros ou cujo horário convertido para a data local diverge do dia indicado pelo monitor. A variação de sete dias exige os dois extremos.
+- O DiskMargin sinaliza a idade das informações na atualização do painel. O registro geral vence após dez minutos. Áreas e estimativas recebem aviso após quinze minutos. O lote de bancadas Git pode combinar leituras de até 35 minutos. Datas futuras ou ausentes não confirmam uma leitura atual.
+- A queda em até 30 minutos vem da última medição. **Diagnóstico** mostra a última queda com comparação entre áreas, que pode ser mais antiga. Crescimento simultâneo não comprova a causa. Compare com builds, atualizações e processos ativos daquele período.
+
+**Simular build.** Adicione todas as pastas locais existentes usadas na rodada, incluindo projeto, saídas, evidências, cache do Gradle, SDK, AVD e perfil Android, conforme o caso. Se uma saída ainda não existir, selecione a pasta mãe no mesmo volume. Uma pasta omitida em outro volume deixa esse volume fora da análise.
+
+O DiskMargin inclui o volume do Windows e as pastas definidas em TEMP e TMP. Os executores do playbook usam TEMP. Se TMP estiver em outro disco, o painel também exige espaço nele. Cada volume entra uma única vez. Se nenhuma das variáveis estiver definida, o DiskMargin usa a pasta temporária padrão do sistema. Uma pasta inacessível impede a conclusão da simulação.
+
+A margem desejada de 30 GiB e o pico estimado de 8 GiB exigem 38 GiB em **cada** volume envolvido. Ajuste a estimativa ao trabalho. Emulador descartável requer pico de pelo menos 8 GiB. O resultado vale para aquele instante. A simulação não adquire travas nem reserva espaço. Os executores verificam o espaço e a concorrência novamente, inclusive o ReTrim.
+
+**Diagnóstico.** O botão de consulta procura candidatos Quick Boot apenas nos laboratórios autorizados em `monitor.local.psd1`. Busca parcial, ausência de AVDs e falta de análise têm significados diferentes. Confirme os bytes alocados no WizTree ou no Sysinternals DU antes e depois de uma intervenção. O saldo observado no volume inclui atividades concorrentes e não garante ganho duradouro.
+
+**ReTrim.** O painel exibe a situação, a última confirmação, as falhas, os atrasos e os motivos registrados na consulta do monitor. Esses avisos também aparecem quando o Windows gerencia a tarefa. A consulta fica desatualizada ao vencer o prazo `ReverUtc` ou após 24 horas. O DiskMargin não solicita manutenção.
+
+## Limites de execução
+
+Abrir e atualizar o painel não inicia PowerShell nem percorre as pastas monitoradas. Apenas dois botões chamam o Windows PowerShell 5.1, sem carregar perfil e sem alterar a política de execução.
+
+| Botão | Consulta |
+| --- | --- |
+| Simular espaço | `Verificar-Espaco.ps1` com pastas, margem e pico |
+| Consultar laboratórios autorizados | `Gerenciar-Espaco-SSD.ps1 -Acao Simular` |
+
+O DiskMargin compara os arquivos com cópias incorporadas na compilação, incluindo `Compartilhado.ps1` na simulação de espaço. Se os scripts forem alterados, gere o pacote novamente. Os scripts originais também contêm funções administrativas que a interface não chama. Não há botão de limpeza, instalação, configuração de tarefas ou execução de build.
+
+## Compilar e validar
+
+Os testes de calendário conferem a virada do dia em UTC, São Paulo, Tóquio, Kiritimati e Pago Pago sem alterar o fuso do computador. A verificação da janela cobre também a perda e a recuperação do registro durante uma atualização.
+
+Com o SDK .NET 10, execute na raiz do repositório.
+
+~~~powershell
+dotnet build diskmargin/DiskMargin.slnx -c Release
+dotnet test diskmargin/Tests -c Release --no-build
+.\diskmargin\Test-Contracts.ps1
+dotnet publish diskmargin/App -c Release -o diskmargin/artifacts/win-x64
+~~~
+
+Distribua o executável e a subpasta `scripts` gerados juntos. O arquivo de símbolos PDB é opcional. Os testes do núcleo usam dados sintéticos e comparam os limites da simulação e o histórico com as funções originais do PowerShell.
+
+## Bancada Windows
+
+Os comandos acima não abrem a interface. A [automação do GitHub Actions](../.github/workflows/diskmargin.yml) executa os mesmos checks e reserva os testes gráficos para uma máquina Windows x64 hospedada pelo GitHub. A execução direta de WindowsCheck sem o contexto esperado sai com código 2 antes de criar a janela. A proteção evita acidentes e não funciona como isolamento de segurança.
+
+Um push com alterações relevantes em `codex/diskmargin` ou `main` dispara a bancada. A bancada também roda no pull request para `main`. Confira a revisão no resumo da execução. Não há publicação de executáveis, envio de capturas ou gravação de caches. As imagens usam dados fictícios e ficam apenas na máquina descartável.
+
+O teste de abertura executa o pacote publicado três vezes em sequência. Ele mede o tempo até detectar uma janela que responde, o uso de memória e a CPU acumulada. O tempo inclui a sondagem e pode anteceder o preenchimento do gráfico. Compare revisões na mesma classe de máquina. Não use esses valores como previsão de desempenho no notebook.
+
+O WindowsCheck abre o painel com dados sintéticos, verifica estados ausentes, grava três capturas em `diskmargin/WindowsCheck/bin/Release/net10.0-windows/win-x64` e mede cinco segundos de repouso. Os contadores de E/S do processo incluem operações atendidas por cache. Para medir acessos físicos, confira também o Monitor de Recursos do Windows. A verificação compara a simulação real com a leitura do Windows, usando uma pasta temporária vazia. Consulta os candidatos apenas se a pasta do monitor não existir.
+
+Para testes físicos, combine antes uma janela de uso. Verifique que nenhum processo do DiskMargin ficou aberto ao sair e que as tarefas do monitor e do ReTrim permanecem inalteradas. Compare a leitura no mesmo instante com `Verificar-Espaco.ps1`. Para validar a compatibilidade sem a interface, rode os testes do playbook descritos no README da raiz.

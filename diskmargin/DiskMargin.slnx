@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="App/DiskMargin.csproj" />
+  <Project Path="Core/DiskMargin.Core.csproj" />
+  <Project Path="Tests/DiskMargin.Tests.csproj" />
+  <Project Path="WindowsCheck/WindowsCheck.csproj" />
+</Solution>

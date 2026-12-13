@@ -1,0 +1,67 @@
+name: DiskMargin no Windows
+on:
+  push:
+    branches: [main, codex/diskmargin]
+    paths: &inputs
+      - 'diskmargin/**'
+      - '.github/workflows/diskmargin.yml'
+      - 'scripts/Compartilhado.ps1'
+      - 'scripts/Gerenciar-Espaco-SSD.ps1'
+      - 'scripts/Verificar-Espaco.ps1'
+  pull_request:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: diskmargin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Conferir SDK
+        id: sdk
+        run: |
+          if (dotnet --list-sdks | Select-String '^10[.]') { 'installed=true' >> $env:GITHUB_OUTPUT }
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: steps.sdk.outputs.installed != 'true'
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build diskmargin/DiskMargin.slnx -c Release
+      - run: dotnet test diskmargin/Tests -c Release --no-build
+      - run: ./diskmargin/Test-Contracts.ps1
+      - run: dotnet publish diskmargin/App -c Release --no-restore -o diskmargin/artifacts/win-x64
+      - name: Conferir proteção, três abas e integração com PowerShell
+        timeout-minutes: 3
+        run: |
+          $dir = 'diskmargin/WindowsCheck/bin/Release/net10.0-windows/win-x64'
+          $check = Join-Path $dir 'WindowsCheck.exe'
+          & $check
+          if ($LASTEXITCODE -ne 2) { throw 'A execução sem opção deveria ser recusada.' }
+          & $check --hosted
+          if ($LASTEXITCODE) { throw "Falha na verificação gráfica ($LASTEXITCODE)" }
+          $hashes = foreach ($i in 0..2) {
+            $file = Get-Item "$dir/diskmargin-$i.png" -ErrorAction Stop
+            if ($file.Length -lt 1024) { throw 'Captura vazia' }
+            (Get-FileHash $file.FullName).Hash
+          }
+          if (($hashes | Sort-Object -Unique).Count -ne 3) { throw 'Capturas repetidas' }
+          "Revisão $env:GITHUB_SHA · três abas distintas e contratos verificados" >> $env:GITHUB_STEP_SUMMARY
+      - name: Medir o pacote em três processos independentes
+        timeout-minutes: 3
+        run: ./diskmargin/Measure-Startup.ps1

@@ -13,3 +13,9 @@ monitor.local.psd1
 Estado.json
 pendente-*.txt
 Testes-Persistentes/
+
+# Builds locais do DiskMargin
+diskmargin/**/bin/
+diskmargin/**/obj/
+diskmargin/**/TestResults/
+diskmargin/artifacts/

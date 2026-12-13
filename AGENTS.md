@@ -8,6 +8,8 @@
 
 ## Preparar a bancada
 
+- Para o DiskMargin, use [a bancada Windows](diskmargin/README.md#bancada-windows). Na sessão de trabalho, execute apenas compilação, testes sem interface e contratos. Reserve janelas, capturas e aberturas repetidas para o Windows hospedado. Ocultar o processo inicial não impede que o WPF exiba janelas. Não simule as variáveis do runner. Um teste físico depende de uma janela de uso combinada com a pessoa.
+
 - Para criar uma bancada Git sem dependência de APKs históricos, use [Nova-Bancada.ps1](scripts/Nova-Bancada.ps1) em destino novo. Preserve as bancadas existentes. Confira a revisão e a contagem de APKs omitidos. Quando o ambiente exigir, vincule a worktree ao chat.
 - Escolha [Gradle](scripts/Executar-TesteGradle.ps1), [emulador descartável](scripts/Executar-TesteEmulador.ps1) ou [perfil persistente](scripts/Executar-TestePersistente.ps1) conforme a necessidade de estado. No perfil persistente, preserve marcadores de pendência até recuperar as evidências.
 - Consulte o [histórico do monitor](README.md#ler-o-histórico). Uma leitura parcial, uma busca incompleta ou um adiamento não confirmam ausência de dados. Só conte ganho depois de conferir o volume.
