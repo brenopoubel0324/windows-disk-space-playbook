@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Conferir SDK
         id: sdk
         run: |
@@ -45,6 +46,7 @@ jobs:
       - run: dotnet build diskmargin/DiskMargin.slnx -c Release
       - run: dotnet test diskmargin/Tests -c Release --no-build
       - run: ./diskmargin/Test-Contracts.ps1
+      - run: ./diskmargin/Bench/Test-Statistics.ps1
       - run: dotnet publish diskmargin/App -c Release --no-restore -o diskmargin/artifacts/win-x64
       - name: Conferir proteção, três abas e integração com PowerShell
         timeout-minutes: 3
@@ -65,3 +67,10 @@ jobs:
       - name: Medir o pacote em três processos independentes
         timeout-minutes: 3
         run: ./diskmargin/Measure-Startup.ps1
+      - name: Comparar referência e candidata na mesma máquina
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 6
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'diskmargin-pair'
+          ./diskmargin/Bench/Build-Pair.ps1 -Destination $dir
+          ./diskmargin/Bench/Compare.ps1 -Directory $dir

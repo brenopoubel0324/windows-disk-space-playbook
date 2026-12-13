@@ -3,3 +3,4 @@
 *.py text eol=lf
 *.md text eol=lf
 *.gradle text eol=lf
+diskmargin/Bench/*.patch text eol=lf

@@ -1,0 +1,83 @@
+--- a/diskmargin/App/App.xaml.cs
++++ b/diskmargin/App/App.xaml.cs
+@@ -6,10 +6,5 @@
+ public partial class App : Application
+ {
+-    public App()
+-    {
+-        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+-        // The dashboard is static. Avoid a persistent graphics device for this process.
+-        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+-    }
++    public App() => CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+
+     protected override void OnStartup(StartupEventArgs e)
+--- a/diskmargin/App/MainWindow.xaml.cs
++++ b/diskmargin/App/MainWindow.xaml.cs
+@@ -42,43 +42,28 @@
+     internal MainWindow(bool autoLoad)
+     {
+-        var initialRead = autoLoad ? ReadAsync() : null;
+         InitializeComponent();
+         Closed += (_, _) => lifetime.Cancel();
+-        if (initialRead != null) Loaded += LoadOnce;
+-        ResetPlan();
+-
+-        async void LoadOnce(object sender, RoutedEventArgs e)
+-        {
+-            Loaded -= LoadOnce;
+-            await RefreshAsync(initialRead!);
+-        }
+-    }
+-
+-    private static Task<(Snapshot, Disk[])> ReadAsync()
+-    {
++        if (autoLoad) Loaded += OnRefresh;
++        ResetPlan();
++    }
++
++    private async void OnRefresh(object sender, RoutedEventArgs e)
++    {
++        Busy(true);
++        ResetPlan();
++        ScanResult.Text = "A consulta só acontece ao clicar. Nenhum arquivo será removido.";
++        Footer.Text = "Lendo volumes e registro local…";
+         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+             "Gerenciador-Espaco-SSD", "Estado.json");
+-        return Task.Run(() => (Snapshot.Read(path), Disk.Read()));
+-    }
+-
+-    private async void OnRefresh(object sender, RoutedEventArgs e) => await RefreshAsync(ReadAsync());
+-
+-    private async Task RefreshAsync(Task<(Snapshot, Disk[])> read)
+-    {
+-        Busy(true);
+-        ResetPlan();
+-        ScanResult.Text = "A consulta só acontece ao clicar. Nenhum arquivo será removido.";
+-        Footer.Text = "Lendo volumes e registro local…";
+         try
+         {
+-            var result = await read;
++            var result = await Task.Run(() => (Snapshot.Read(path), Disk.Read()));
+             if (!lifetime.IsCancellationRequested) ShowSnapshot(result.Item1, result.Item2, DateTimeOffset.Now);
+         }
+         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+         {
+-            if (!lifetime.IsCancellationRequested)
+-                ShowSnapshot(new(null, "Falha ao consultar o armazenamento local."), [], DateTimeOffset.Now);
+-        }
+-        finally { if (!lifetime.IsCancellationRequested) Busy(false); }
++            ShowSnapshot(new(null, "Falha ao consultar o armazenamento local."), [], DateTimeOffset.Now);
++        }
++        finally { Busy(false); }
+     }
+
+--- a/diskmargin/Directory.Build.props
++++ b/diskmargin/Directory.Build.props
+@@ -4,5 +4,5 @@
+     <ImplicitUsings>enable</ImplicitUsings>
+     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+-    <Version>0.1.3</Version>
++    <Version>0.1.2</Version>
+   </PropertyGroup>
+ </Project>

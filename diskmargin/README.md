@@ -68,4 +68,14 @@ O teste de abertura executa o pacote publicado três vezes em sequência. Ele me
 
 O WindowsCheck abre o painel com dados sintéticos, verifica estados ausentes, grava três capturas em `diskmargin/WindowsCheck/bin/Release/net10.0-windows/win-x64` e mede cinco segundos de repouso. Os contadores de E/S do processo incluem operações atendidas por cache. Para medir acessos físicos, confira também o Monitor de Recursos do Windows. A verificação compara a simulação real com a leitura do Windows, usando uma pasta temporária vazia. Consulta os candidatos apenas se a pasta do monitor não existir.
 
+### Comparar revisões
+
+Além do pacote normal, a bancada compara duas cópias instrumentadas nos pushes e disparos manuais. O [preparo](Bench/Build-Pair.ps1) reconstrói A (0.1.2) com o [delta das fontes](Bench/reference-012.patch) sobre `e8024a63f9cd16d5670dd70fea3d33fb33c42ee6`. B vem da revisão testada. As duas leem o mesmo histórico sintético, consultam os volumes virtuais e sinalizam quando o WPF chega a ApplicationIdle após montar as oito colunas. Esse sinal estima quando os dados estão prontos. A apresentação física do quadro não é medida.
+
+O [coletor](Bench/Compare.ps1) descarta um aquecimento por versão e executa três sequências ABBA. A sondagem ocorre a cada 20 ms. WindowMs indica a primeira resposta da janela, ReadyMs indica o sinal do gráfico e StartCpuMs soma CPU até observar ambos. IdleCpuMs cobre os cinco segundos seguintes. A memória é medida ao fim desse intervalo. O resumo mostra medianas, variação relativa e hashes. Uma referência zero deixa a variação indefinida.
+
+O alerta pede nova medição se o aumento superar 15% e atingir pelo menos 100 ms ou 5 MiB. São limites de triagem, sem reprovação automática por ruído. Falha de abertura, histórico ausente, travamento ou saída anormal interrompem o teste. Outra execução de B verifica respostas por um minuto. Ela não comprova estabilidade prolongada.
+
+Para reaproveitar a bancada, mantenha o [cálculo de medianas](Bench/Statistics.ps1) e seus [testes sem interface](Bench/Test-Statistics.ps1). Adapte a inicialização, o sinal de prontidão e o encerramento ao aplicativo. Para programas na bandeja, meça o primeiro uso do menu separadamente. Não exija uma janela principal nem extrapole medições de tela simulada para o monitor físico.
+
 Para testes físicos, combine antes uma janela de uso. Verifique que nenhum processo do DiskMargin ficou aberto ao sair e que as tarefas do monitor e do ReTrim permanecem inalteradas. Compare a leitura no mesmo instante com `Verificar-Espaco.ps1`. Para validar a compatibilidade sem a interface, rode os testes do playbook descritos no README da raiz.
