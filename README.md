@@ -79,6 +79,8 @@ O monitor consulta a tarefa nativa e o último sucesso do volume no máximo a ca
 
 `Solicitada` indica pedido ao Agendador. Após 30 minutos, o monitor busca a confirmação. Só um evento 258 de ReTrim para o volume correto conta como sucesso. O reconhecimento cobre os nomes da operação em português do Brasil e inglês nos 256 eventos de ID 258 mais recentes do provedor. Sem histórico reconhecido, confira o log e faça a primeira otimização pelo Windows antes de depender da rotina. Ação alterada, acesso indisponível ou monitor desligado exigem revisão. Para evitar duplicidade, não configure outro gatilho no Agendador.
 
+O monitor avisa sobre falhas do Agendador, falta de confirmação após 30 minutos, tarefa indisponível ou atraso de 14 dias. Verifique `Otimizacao` e `AvisoReTrim` em `Estado.json`. O mesmo aviso reaparece no máximo uma vez por dia enquanto persistir. O controle confere também o limite de 30 minutos, a interrupção na bateria e a política de ignorar instâncias simultâneas. Atualize `Compartilhado.ps1` junto com os executores. Sob a mesma reserva, eles verificam se a ação está na fila ou em execução e se há um processo de otimização ativo antes de começar a rodada. Isso não impede aplicativos externos de iniciar.
+
 ### Ler o histórico
 
 ~~~powershell
@@ -89,6 +91,8 @@ $estado.HistoricoDiario | Format-Table Dia,Area,Minimo,Pico,SaldoDia,Variacao7Di
 ~~~
 
 O histórico local mantém até oito datas. Cada linha guarda o primeiro e o último valor válidos do dia, mínimo, pico e variação desde a primeira leitura. A comparação semanal usa a última leitura da mesma área sete dias antes e fica vazia sem referência. A linha `LivreBytes` mede a folga do volume. Outras linhas medem bytes lógicos, sujeitos a arquivos esparsos e hard links. Não some as áreas para estimar espaço recuperado. Após remover RAM, o monitor atualiza a referência de espaço e das pastas para detectar uma nova queda no intervalo seguinte. Consulte `UltimaLimpeza.VariacaoLivreBytes` e compare o volume também após outra rodada.
+
+O monitor percorre até seis pastas de worktrees por disparo, priorizando as mais antigas e as que faltam. Veja `LoteGit.Itens` para conferir horários e falhas. O total lógico de `BancadasGit` exige todas as leituras válidas dentro de 35 minutos. Por reunir horários diferentes, fica fora da atribuição de quedas instantâneas.
 
 `FalhasBusca` indica descoberta incompleta. Um valor nulo com `Motivo` significa medição indisponível. Consulte `UltimoValido` e seu horário. A tarefa limita o tempo de busca e medição e salva o estado por substituição atômica. O registro de queda mostra correlação temporal, sem atribuir a um processo toda a variação do disco.
 
@@ -126,7 +130,17 @@ Instale JDK 17, Python 3.11 ou mais recente, Android Emulator com aceleração, 
 
 Use `$env:ANDROID_SERIAL` e o ADB de `$env:ANDROID_LAB_ADB` com `-s` para atuar somente no alvo iniciado. Grave os arquivos declarados em `$env:ANDROID_LAB_EVIDENCE`, que é a pasta `artefatos` da rodada. `-SomenteLogs` serve para uma rodada que só produz logs. Os perfis são `Android36` (Pixel 6, imagem default), `Android37` (Pixel 7, Google APIs) e os aliases `Atlas`, `Talos` e `WatchReserve-Companion`.
 
-O executor grava os hashes em `evidencias-verificadas.json` antes do descarte e os confere de novo na retomada. Quando uma evidência esperada falta, ele mantém os dados do AVD e registra a pendência. Inclua o relatório ou APK esperado também nas saídas de falha, quando o teste chegou a executar.
+O executor calcula SHA-256 dos logs e de todos os arquivos em `artefatos`, inclusive saídas parciais, antes de descartar o AVD. Confira o comprovante em `evidencias-verificadas.json`. Declare cada arquivo de acordo com o momento em que ele deve existir.
+
+| Opção | Quando o arquivo é obrigatório |
+| --- | --- |
+| `-EvidenciasObrigatorias` | Sempre que o teste iniciar, inclusive na falha. Mantenha aqui os APKs e relatórios que precisam sobreviver em ambos os casos. |
+| `-EvidenciasDeSucesso` | Ao terminar com código zero. Use para capturas ou marcadores que só existem após concluir uma etapa. |
+| `-EvidenciasDeFalha` | Ao terminar com código diferente de zero. Use para diagnósticos que o roteiro garante na falha. |
+
+Por exemplo, ao chamar o executor, use `-EvidenciasDeSucesso @('fim.txt','tela.png') -EvidenciasDeFalha @('erro.txt')` se o roteiro gera arquivos distintos em cada caso. Se o único diagnóstico de falha for o log, omita a segunda lista e garanta que o erro esteja registrado. Com saídas exclusivas de sucesso e sem exigências para falha, o descarte após falha requer alguma saída de diagnóstico não vazia.
+
+Se faltar uma evidência exigida, a leitura falhar ou um hash mudar, preserve a pasta. A próxima rodada retoma descartes que já tenham comprovante válido. Uma rodada antiga sem comprovante precisa de revisão individual. Confira a fase da falha, o roteiro, os arquivos produzidos e o estado do emulador. Uma repetição bem-sucedida não substitui os registros da falha. Não altere o comprovante anterior para forçar o descarte.
 
 Os registros locais ficam em `%LOCALAPPDATA%\Gerenciador-Espaco-SSD` por padrão. Passe `-Dados` para usar outro destino local. Consulte `Execucao.json` para distinguir teste e limpeza. O código não zero do teste é preservado. Uma rodada com teste bem-sucedido e limpeza pendente retorna `2`, e o registro confirma o motivo.
 

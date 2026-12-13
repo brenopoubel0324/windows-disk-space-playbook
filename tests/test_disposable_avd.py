@@ -95,6 +95,64 @@ with disposable_avd(Path(sys.argv[2]), Path(sys.argv[3]), "test") as (_, home, a
             self.assertEqual(avd.recover(self.root)[0]["status"], "removed")
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def run_synthetic(self, code, artifacts, **rules):
+        job = dict(evidence=str(self.evidence), profile="Talos", avdBase=str(self.base),
+                   port=5584, requiredBytes=38 * 1024**3, marginBytes=30 * 1024**3,
+                   requiredEvidence=[])
+        job.update(rules)
+        source = self.evidence / "comando.json"
+        source.write_text(json.dumps(job), encoding="utf-8")
+        (self.evidence / "emulator.log").unlink()
+
+        def child(job, evidence, name, home):
+            (home / "userdata.img").touch()
+            (evidence / "teste.stdout.log").touch()
+            (evidence / "teste.stderr.log").write_text("failure" if code else "")
+            directory = evidence / "artefatos"
+            directory.mkdir()
+            for item in artifacts:
+                (directory / item).write_text("preserve")
+            return code, None
+
+        with patch.object(avd, "process_active", return_value=False), \
+                patch.object(executor_avd, "run_test", side_effect=child), \
+                patch.object(sys, "argv", ["executor_avd", str(source)]):
+            self.assertEqual(executor_avd.main(), code)
+
+    def test_early_failure_preserves_partial_outputs_without_success_screenshots(self):
+        self.run_synthetic(17, ["partial.apk", "log.txt"], successEvidence=["end.png"])
+        self.assertEqual(self.status(), "removed")
+        proof = json.loads((self.evidence / "evidencias-verificadas.json").read_text())
+        for name in ["artefatos/partial.apk", "artefatos/log.txt", "teste.stderr.log"]:
+            self.assertIn(name, proof["sha256"])
+            self.assertTrue((self.evidence / name).is_file())
+
+    def test_missing_failure_evidence_preserves_avd(self):
+        self.run_synthetic(1, [], successEvidence=["end.png"], failureEvidence=["crash.log"])
+        self.assertEqual(self.status(), "pending")
+
+    def test_missing_common_report_still_blocks_failure_cleanup(self):
+        self.run_synthetic(1, ["crash.log"], failureEvidence=["crash.log"],
+                           requiredEvidence=["report.json"])
+        self.assertEqual(self.status(), "pending")
+
+    def test_early_failure_needs_diagnostics(self):
+        directory = self.evidence / "artefatos"
+        directory.mkdir()
+        for name in ["teste.stdout.log", "teste.stderr.log"]:
+            (self.evidence / name).touch()
+        with self.assertRaisesRegex(ValueError, "diagnostic"):
+            executor_avd.test_evidence({"requiredEvidence": [], "successEvidence": ["end.png"]},
+                                       self.evidence, {"phase": "test", "exitCode": 1})
+
+    def test_success_requires_its_own_evidence(self):
+        self.run_synthetic(0, [], successEvidence=["end.png"])
+        self.assertEqual(self.status(), "pending")
+
+    def test_success_does_not_require_failure_evidence(self):
+        self.run_synthetic(0, ["end.png"], successEvidence=["end.png"], failureEvidence=["crash.log"])
+        self.assertEqual(self.status(), "removed")
+
     def test_disk_drop_blocks_before_adb_or_sdk_start(self):
         job = {"sdk": str(self.base), "requiredBytes": 38 * 1024 ** 3}
         with patch.object(executor_avd.shutil, "disk_usage", return_value=SimpleNamespace(free=8 * 1024 ** 3)):

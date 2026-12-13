@@ -28,7 +28,10 @@ function Test-TarefaReTrim($Definicao) {
         $acaoUnica.Count -eq 1 -and $acaoUnica[0].Execute -ieq $binario -and
         $acaoUnica[0].Arguments -ceq "$unidade /L" -and
         !$acaoUnica[0].WorkingDirectory -and !($Definicao.Triggers) -and
-        $Definicao.Settings.AllowDemandStart -and $Definicao.Settings.DisallowStartIfOnBatteries)
+        $Definicao.Settings.AllowDemandStart -and $Definicao.Settings.DisallowStartIfOnBatteries -and
+        $Definicao.Settings.StopIfGoingOnBatteries -and
+        $Definicao.Settings.ExecutionTimeLimit -eq 'PT30M' -and
+        $Definicao.Settings.MultipleInstances -eq 'IgnoreNew')
 }
 
 
@@ -84,7 +87,7 @@ function Get-VerificacaoReTrim([switch]$Solicitar) {
     $r = [ordered]@{
         ConsultaUtc = $agora.ToString('o'); Volume = $unidade; Situacao = 'Indisponivel'
         Nativa = $null; Acao = $null; UltimoSucessoUtc = $null; UltimaTentativaUtc = $null
-        ResultadoTarefa = $null; Atrasada = $null; Motivo = $null
+        ResultadoTarefa = $null; Falha = $null; Atrasada = $null; Motivo = $null
         ReverUtc = $agora.AddDays(1).ToString('o')
     }
     try {
@@ -116,6 +119,23 @@ function Get-VerificacaoReTrim([switch]$Solicitar) {
             $r.Atrasada = $sucesso -le $agora.AddDays(-14)
         }
         $r.Situacao = Get-PlanoReTrim $agora $sucesso $tentativa ($nativa.State -ne 'Disabled') $ok
+        if ($tentativa -and (!$sucesso -or $tentativa -gt $sucesso)) {
+            if ($r.ResultadoTarefa -ne 0) {
+                $r.Falha = "O Agendador devolveu código $($r.ResultadoTarefa) no último ReTrim."
+            } elseif ($tentativa -le $agora.AddMinutes(-30)) {
+                $r.Falha = 'Sem evento de confirmação do volume após o ReTrim.'
+            }
+            if ($r.Situacao -eq 'AguardarConfirmacao') {
+                if ($r.Falha) {
+                    $r.Situacao = 'Falha'
+                    $r.ReverUtc = $tentativa.AddDays(1).ToString('o')
+                } else { $r.ReverUtc = $tentativa.AddMinutes(30).ToString('o') }
+            }
+        }
+        if ($r.Acao -in 'Running','Queued' -and $confere) {
+            $r.Situacao = 'EmExecucao'
+            $r.ReverUtc = $agora.AddMinutes(5).ToString('o')
+        }
         if ($r.Situacao -eq 'EmDia') {
             $r.ReverUtc = ([datetime](@($agora.AddDays(1),$sucesso.AddDays(7)) | Sort-Object | Select-Object -First 1)).ToString('o')
         }
@@ -159,7 +179,7 @@ if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 if ($Acao -eq 'Remover') {
     $tarefa = Get-ScheduledTask -TaskName $nome -TaskPath '\'
-    if (!(Test-TarefaReTrim $tarefa) -or $tarefa.State -eq 'Running') {
+    if (!(Test-TarefaReTrim $tarefa) -or $tarefa.State -in 'Running','Queued') {
         throw 'Tarefa diferente ou em uso. Confira a definição.'
     }
     Unregister-ScheduledTask -TaskName $nome -TaskPath '\' -Confirm:$false

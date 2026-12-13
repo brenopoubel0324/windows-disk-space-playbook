@@ -16,7 +16,7 @@
 
 1. Use a simulação de espaço para prever a decisão. A margem é o que deve sobrar depois do pico estimado. Os executores conferem a mesma conta e reservam os volumes em uso antes de iniciar. A reserva coordena as entradas deste playbook.
 2. Execute somente um comando de um projeto confiável. Use as saídas isoladas próprias da rodada. Declare as evidências esperadas, incluindo APKs e relatórios úteis na falha. Guarde-as fora dos dados descartáveis e comprove que podem ser lidas antes de limpar.
-3. Encerre apenas processos confirmados da execução. Comprove caminho local, propriedade e ausência de redirecionamento antes de descartar. Preservação incompleta, arquivo ocupado e propriedade incerta deixam a rodada pendente. Retentativas de AVD usam o comprovante já gravado.
+3. Encerre apenas processos confirmados da execução. Comprove caminho local, propriedade e ausência de redirecionamento antes de descartar. Preservação incompleta, arquivo ocupado e propriedade incerta deixam a rodada pendente. Retentativas de AVD usam o comprovante já gravado. No emulador descartável, declare separadamente as [evidências de sucesso e falha](README.md#rodar-em-um-android-emulator-descartável). Mantenha as exigências comuns para ambos os resultados.
 4. Informe separadamente o código de saída do teste, a verificação de evidências, o estado do descarte e a variação de espaço. Um teste bem-sucedido com descarte pendente continua tendo uma pendência.
 
 ## Limites da rotina

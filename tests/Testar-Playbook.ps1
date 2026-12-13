@@ -54,6 +54,18 @@ exit 0
     Confirmar (-not $m.Liberado) 'Um byte abaixo da reserva foi liberado.'
 
     $volumes = Get-VolumeDasSaidas @($raiz)
+    & {
+        function Test-ReTrimEmCurso { return $true }
+        $bloqueado = $false
+        try {
+            $indevida = Enter-ReservaDeEspaco $volumes 1 1
+            Exit-ReservaDeEspaco $indevida.Travas
+        } catch {
+            if ($_.Exception.Message -notlike 'Otimização da unidade*') { throw }
+            $bloqueado = $true
+        }
+        Confirmar $bloqueado 'Bancada entrou durante o ReTrim.'
+    }
     $trava = Enter-ReservaDeEspaco $volumes 1 1
     try {
         $shell = (Get-Process -Id $PID).Path

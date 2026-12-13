@@ -59,6 +59,19 @@ function Exit-ReservaDeEspaco($Travas) {
     }
 }
 
+function Test-ReTrimEmCurso {
+    # A reserva do monitor cobre o pedido. Os executores conferem a fila e o
+    # processo depois de obter a mesma trava, inclusive após reinício do monitor.
+    if (Get-Process -Name defrag -ErrorAction SilentlyContinue) { return $true }
+    $servico = New-Object -ComObject Schedule.Service
+    $servico.Connect()
+    $raiz = $servico.GetFolder('\')
+    try { $tarefa = $raiz.GetTask('Playbook SSD - ReTrim') }
+    catch [IO.FileNotFoundException] { return $false }
+    # TASK_STATE_QUEUED e TASK_STATE_RUNNING.
+    return $tarefa.State -in 2,4
+}
+
 function Enter-ReservaDeEspaco([string[]]$Volumes, [int]$MargemGiB, [int]$PicoGiB) {
     $travas = [Collections.Generic.List[Threading.Mutex]]::new()
     try {
@@ -77,6 +90,9 @@ function Enter-ReservaDeEspaco([string[]]$Volumes, [int]$MargemGiB, [int]$PicoGi
                 throw "Outra rodada gerenciada já usa o volume $volume."
             }
             $travas.Add($trava)
+            if ($volume[0] -eq $env:SystemDrive[0] -and (Test-ReTrimEmCurso)) {
+                throw "Otimização da unidade em andamento. Aguarde a conclusão antes de iniciar a rodada."
+            }
         }
         $medicoes = @(Get-PlanoDeEspaco $Volumes $MargemGiB $PicoGiB)
         foreach ($m in $medicoes) {

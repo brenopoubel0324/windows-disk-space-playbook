@@ -16,14 +16,16 @@ param(
     [ValidateRange(8, 2048)][int]$PicoGiB = 8,
     [string]$Sdk,
     [string]$JavaHome,
-    [string]$Python
+    [string]$Python,
+    [string[]]$EvidenciasDeSucesso = @(),
+    [string[]]$EvidenciasDeFalha = @()
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compartilhado.ps1')
 if ($Porta % 2 -ne 0) { throw 'Use uma porta par para o emulador.' }
-if (-not $SomenteLogs -and -not $EvidenciasObrigatorias.Count) {
-    throw 'Declare os APKs e relatórios esperados com -EvidenciasObrigatorias ou use -SomenteLogs em uma rodada que só produza logs.'
+if (-not $SomenteLogs -and -not $EvidenciasObrigatorias.Count -and -not $EvidenciasDeSucesso.Count) {
+    throw 'Declare os APKs e relatórios esperados com -EvidenciasObrigatorias, indique as saídas exclusivas com -EvidenciasDeSucesso ou use -SomenteLogs.'
 }
 
 $arquivoConfig = Join-Path $PSScriptRoot 'config.local.psd1'
@@ -68,7 +70,7 @@ $revisao = $revisoes[0].Matches[0].Groups[1].Value
 $avds = Get-CaminhoLocal (Join-Path $Dados 'Avds-Descartaveis')
 $identificador = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $evidencias = Get-CaminhoLocal (Join-Path (Join-Path (Join-Path $Dados 'Testes-Emulador') $Bancada) $identificador)
-foreach ($nome in $EvidenciasObrigatorias) {
+foreach ($nome in ($EvidenciasObrigatorias + $EvidenciasDeSucesso + $EvidenciasDeFalha)) {
     [void](Get-CaminhoDeEvidencia (Join-Path $evidencias 'artefatos') $nome)
 }
 $volumes = Get-VolumeDasSaidas @($avds, $evidencias, $projetoLocal, $sdkLocal, $env:ANDROID_USER_HOME, $env:TEMP)
@@ -96,6 +98,8 @@ try {
             avdBase = $avds
             evidence = $evidencias
             requiredEvidence = @($EvidenciasObrigatorias)
+            successEvidence = @($EvidenciasDeSucesso)
+            failureEvidence = @($EvidenciasDeFalha)
             marginBytes = $MargemGiB * 1GB
             requiredBytes = ($MargemGiB + $PicoGiB) * 1GB
             command = @($programa.Source) + $Argumentos

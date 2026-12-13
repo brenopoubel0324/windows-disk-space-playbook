@@ -31,7 +31,8 @@ $script:fake = [pscustomobject]@{
     State='Ready'; Description=$descricao; Triggers=@()
     Principal=[pscustomobject]@{ UserId='S-1-5-18'; LogonType='ServiceAccount' }
     Actions=@([pscustomobject]@{ Execute=$binario; Arguments="$unidade /L" })
-    Settings=[pscustomobject]@{ AllowDemandStart=$true; DisallowStartIfOnBatteries=$true }
+    Settings=[pscustomobject]@{ AllowDemandStart=$true; DisallowStartIfOnBatteries=$true
+        StopIfGoingOnBatteries=$true; ExecutionTimeLimit='PT30M'; MultipleInstances='IgnoreNew' }
 }
 $script:fake.Principal.UserId = [Security.Principal.SecurityIdentifier]::new('S-1-5-18').Translate([Security.Principal.NTAccount]).Value
 Confirmar (Test-TarefaReTrim $script:fake) 'Conta SYSTEM localizada.'
@@ -55,6 +56,26 @@ Confirmar ($r.Situacao -eq 'Adiada' -and !$script:chamadas) 'Disputa com build.'
 $script:ocupado = $false
 $r = Get-VerificacaoReTrim -Solicitar
 Confirmar ($r.Situacao -eq 'Solicitada' -and $script:chamadas -eq 1 -and $r.Atrasada) 'Pedido marcado como sucesso.'
+foreach ($atributo in 'StopIfGoingOnBatteries','ExecutionTimeLimit','MultipleInstances') {
+    $valor = $script:fake.Settings.$atributo
+    $script:fake.Settings.$atributo = $null
+    Confirmar (!(Test-TarefaReTrim $script:fake)) "Aceitou alteração de $atributo."
+    $script:fake.Settings.$atributo = $valor
+}
+function Get-ScheduledTaskInfo($InputObject) {
+    [pscustomobject]@{ LastRunTime=[datetime]::Now.AddMinutes(-32); LastTaskResult=1 }
+}
+$r = Get-VerificacaoReTrim -Solicitar
+Confirmar ($r.Situacao -eq 'Falha' -and $r.Falha -and $script:chamadas -eq 1) 'Falha silenciosa.'
+function Get-ScheduledTaskInfo($InputObject) {
+    [pscustomobject]@{ LastRunTime=[datetime]::Now.AddMinutes(-32); LastTaskResult=0 }
+}
+$r = Get-VerificacaoReTrim -Solicitar
+Confirmar ($r.Falha -like 'Sem evento*' -and $script:chamadas -eq 1) 'Faltou confirmação.'
+$script:fake.State = 'Running'
+$r = Get-VerificacaoReTrim -Solicitar
+Confirmar ($r.Situacao -eq 'EmExecucao' -and $script:chamadas -eq 1) 'Tarefa ativa.'
+$script:fake.State = 'Ready'
 $script:fake.Actions[0].Arguments = 'C: /D'
 $r = Get-VerificacaoReTrim -Solicitar
 Confirmar ($r.Situacao -eq 'AcaoIndisponivel' -and $script:chamadas -eq 1) 'Aceitou argumento diferente.'

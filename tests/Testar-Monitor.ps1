@@ -83,6 +83,25 @@ try {
     $item = $parcial.MedicaoAreas.Areas[0]
     Confirmar ($null -eq $item.BytesLogicos -and $item.Motivo -and $item.UltimoValido -eq $ref -and
         $parcial.UltimaQuedaPorArea.AreasSemComparacao -contains 'Rodada') 'Medição parcial.'
+    $git = Join-Path $local 'Git'
+    foreach ($n in 1..8) {
+        $pasta = [IO.Directory]::CreateDirectory((Join-Path $git "repo-$n"))
+        [IO.File]::WriteAllBytes((Join-Path $pasta.FullName 'arquivo'),[byte[]]@(1,2))
+    }
+    $lote = Measure-LoteGit $git $null $agora
+    Confirmar ($lote.Itens.Count -eq 6 -and $null -eq $lote.BytesLogicos) 'Total prematuro.'
+    $lote = Measure-LoteGit $git ($lote | ConvertTo-Json -Depth 6 | ConvertFrom-Json) $agora.AddMinutes(5)
+    Confirmar ($lote.Itens.Count -eq 8 -and $lote.BytesLogicos -eq 16) 'Lote incompleto.'
+    $lote = Measure-LoteGit $git $lote $agora.AddHours(1)
+    Confirmar ($null -eq $lote.BytesLogicos -and $lote.Motivo) 'Medição velha tratada como válida.'
+    $leitura = [pscustomobject]@{ Atrasada=$true; Volume='C:' }
+    $aviso = Get-AvisoReTrim $leitura $null $agora
+    $igual = Get-AvisoReTrim $leitura $aviso $agora.AddHours(1)
+    $novoAviso = Get-AvisoReTrim $leitura $aviso $agora.AddDays(1)
+    Confirmar ($aviso.Mensagem -and $igual.HorarioUtc -eq $aviso.HorarioUtc -and
+        $novoAviso.HorarioUtc -ne $aviso.HorarioUtc) 'Frequência do alerta.'
+    $leitura.Atrasada = $false
+    Confirmar ($null -eq (Get-AvisoReTrim $leitura $aviso $agora)) 'Alerta antigo.'
     $estado = $null
     foreach ($dia in 0..9) {
         $hist = @(Update-Historico $estado $agora.AddDays($dia) (50GB - $dia) $inicial.Novas)

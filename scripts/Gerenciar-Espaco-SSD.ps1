@@ -303,7 +303,68 @@ function Measure-SSDTrackArea([string]$Caminho) {
     return $bytes
 }
 
-function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda, [System.Collections.IDictionary]$Pastas, [switch]$Atualizar) {
+function Measure-LoteGit([string]$Caminho, $Anterior, [datetime]$Agora) {
+    $itens = @{}
+    $ordem = @()
+    $lote = [pscustomobject]@{
+        Itens = @(); BytesLogicos = $null; Motivo = 'Leitura parcial'; InicioUtc = $null
+    }
+    try {
+        $raiz = Get-DirectorySemRedirecionamento $Caminho
+        if (!$raiz -or $raiz.Root.Name -ne $volume.Name) {
+            $lote.Motivo = 'Ausente ou redirecionada'
+            return $lote
+        }
+        $total = [long]0
+        $pendentes = @{}
+        foreach ($item in $raiz.EnumerateFileSystemInfos()) {
+            if ($item.Attributes -band $atributosIgnorados) { continue }
+            if ($item -is [IO.FileInfo]) { $total += $item.Length }
+            else { $pendentes[$item.Name] = $item.FullName }
+        }
+        # O estado só define a ordem. Caminhos vêm da descoberta atual.
+        foreach ($registro in $Anterior.Itens) {
+            if ($registro -and $pendentes.ContainsKey($registro.Nome)) {
+                $data = ([datetime]$registro.HorarioUtc).ToUniversalTime()
+                if ($data -le $Agora) { $itens[$registro.Nome] = $registro }
+            }
+        }
+        $ordem = @($pendentes.Keys | Sort-Object @{Expression={
+            if ($itens[$_]) { ([datetime]$itens[$_].HorarioUtc).ToUniversalTime() }
+            else { [datetime]::MinValue }
+        }}, @{Expression={$_}})
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($nome in ($ordem | Select-Object -First 6)) {
+            if ($timer.ElapsedMilliseconds -ge 6500) { break }
+            $antigo = $itens[$nome]
+            if ($antigo -and ([datetime]$antigo.HorarioUtc).ToUniversalTime() -gt $Agora.AddMinutes(-12)) { break }
+            $bytes = Measure-SSDTrackArea $pendentes[$nome]
+            $itens[$nome] = [pscustomobject]@{
+                Nome = $nome; HorarioUtc = $Agora.ToString('o')
+                BytesLogicos = $bytes; Motivo = $script:falhaArea
+            }
+        }
+        $lote.Itens = @(foreach ($nome in $ordem) { if ($itens[$nome]) { $itens[$nome] } })
+        $inicio = $Agora
+        foreach ($nome in $ordem) {
+            $linha = $itens[$nome]
+            if (!$linha -or $null -eq $linha.BytesLogicos) {
+                $lote.Motivo = if ($linha) { "$nome - $($linha.Motivo)" } else { 'Lote em andamento' }
+                return $lote
+            }
+            $hora = ([datetime]$linha.HorarioUtc).ToUniversalTime()
+            if ($hora -lt $Agora.AddMinutes(-35)) { $lote.Motivo = 'Lote desatualizado'; return $lote }
+            if ($hora -lt $inicio) { $inicio = $hora }
+            $total += [long]$linha.BytesLogicos
+        }
+        $lote.InicioUtc = $inicio.ToString('o')
+        $lote.BytesLogicos = $total
+        $lote.Motivo = $null
+    } catch { $lote.Motivo = 'Falha de leitura das bancadas' }
+    return $lote
+}
+
+function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda, [System.Collections.IDictionary]$Pastas, [switch]$Atualizar, $LoteGit) {
     $anterior = $Estado.MedicaoAreas
     $ocorrencia = $Estado.UltimaQuedaPorArea
     $novo = $null -eq $anterior
@@ -321,6 +382,9 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
             if ($orcamento.Elapsed.TotalSeconds -gt 60) {
                 $bytes = $null
                 $script:falhaArea = 'Limite global da medição'
+            } elseif ($nome -eq 'BancadasGit' -and $LoteGit) {
+                $bytes = $LoteGit.BytesLogicos
+                $script:falhaArea = $LoteGit.Motivo
             } else {
                 $bytes = Measure-SSDTrackArea $Pastas[$nome]
             }
@@ -335,7 +399,7 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
             $ignoradas = @()
             $cresceram = @(foreach ($medida in $medidas) {
                 $base = $anterior.Areas | Where-Object Area -eq $medida.Area | Select-Object -First 1
-                if ($null -eq $base.BytesLogicos -or $null -eq $medida.BytesLogicos) {
+                if ($medida.Area -eq 'BancadasGit' -or $null -eq $base.BytesLogicos -or $null -eq $medida.BytesLogicos) {
                     $ignoradas += $medida.Area
                     continue
                 }
@@ -359,6 +423,21 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
         }
     }
     [pscustomobject]@{ MedicaoAreas = $anterior; UltimaQuedaPorArea = $ocorrencia; Novas = $medidas }
+}
+
+function Get-AvisoReTrim($Leitura, $Ultimo, [datetime]$Agora) {
+    if (!$Leitura) { return }
+    $problema = if ($Leitura.Falha) { $Leitura.Falha }
+        elseif ($Leitura.Situacao -in 'AcaoIndisponivel','SemHistorico','Indisponivel','DataInvalida') {
+            "Verifique o histórico e a tarefa ($($Leitura.Situacao))."
+        } elseif ($Leitura.Atrasada) { 'Há 14 dias ou mais sem otimização confirmada.' }
+    if (!$problema) { return }
+    $mensagem = "SSD $($Leitura.Volume) ReTrim. $problema"
+    $repetido = $Ultimo.Mensagem -eq $mensagem -and
+        ([datetime]$Ultimo.HorarioUtc).ToUniversalTime() -gt $Agora.AddDays(-1) -and
+        ([datetime]$Ultimo.HorarioUtc).ToUniversalTime() -le $Agora
+    if ($repetido) { return $Ultimo }
+    [pscustomobject]@{ Mensagem = $mensagem; HorarioUtc = $Agora.ToString('o') }
 }
 
 function Get-EstadoOtimizacao($Anterior, [datetime]$Agora) {
@@ -455,7 +534,8 @@ function Invoke-Verificacao([switch]$Instalacao) {
     }
 
     # Após limpar, a referência deve refletir a nova folga e as pastas já reduzidas.
-    $rastreamento = Get-SSDTrackState $estado $agora $livre $queda $pastas -Atualizar:($remocoes.Count -gt 0)
+    $loteGit = Measure-LoteGit $pastas.BancadasGit $estado.LoteGit $agora
+    $rastreamento = Get-SSDTrackState $estado $agora $livre $queda $pastas -Atualizar:($remocoes.Count -gt 0) -LoteGit $loteGit
 
     $avisosBusca = if ($migrar -or $analise -or $rastreamento.Novas.Count) {
         @($script:falhasBusca)
@@ -475,13 +555,17 @@ function Invoke-Verificacao([switch]$Instalacao) {
          ([datetime]$ultimoAviso).ToUniversalTime() -lt $agora.AddHours(-$horasEntreAvisos))
     if ($avisar) { $ultimoAviso = $agora.ToString('o') }
 
+    $otimizacao = Get-EstadoOtimizacao $estado.Otimizacao $agora
+    $avisoSSD = Get-AvisoReTrim $otimizacao $estado.AvisoReTrim $agora
     $resultado = [pscustomobject]@{
         HorarioUtc = $agora.ToString('o')
         Volume = $volume.Name
         LivreBytes = $livre
         LivreGiB = ConvertTo-GiB $livre
         Esquema = 2
-        Otimizacao = Get-EstadoOtimizacao $estado.Otimizacao $agora
+        Otimizacao = $otimizacao
+        AvisoReTrim = $avisoSSD
+        LoteGit = $loteGit
         DuracaoMs = $duracao.ElapsedMilliseconds
         FalhasBusca = @(@($avisosBusca) + $script:falhasBusca | Where-Object { $_ } | Select-Object -Unique)
         HistoricoDiario = @(Update-Historico $estado $agora $livre $rastreamento.Novas)
@@ -500,6 +584,9 @@ function Invoke-Verificacao([switch]$Instalacao) {
         )
     }
     Save-Estado $resultado
+    if ($avisoSSD -and $avisoSSD.HorarioUtc -ne $estado.AvisoReTrim.HorarioUtc) {
+        Send-Aviso $avisoSSD.Mensagem
+    }
     if ($avisar) {
         $rotulo = @{ Critico = 'Crítico'; Baixo = 'Baixo'; 'Queda rapida' = 'Queda rápida' }[$alerta]
         $msg = '{0} {1:N1} GiB livres no {2}. Queda recente de {3:N1} GiB.' -f

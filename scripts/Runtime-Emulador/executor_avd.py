@@ -154,6 +154,36 @@ def run_test(job, evidence, name, home):
     return exit_code, stop_error
 
 
+def test_evidence(job, evidence, result):
+    """Common requirements never become optional. Verify partial outputs too."""
+    required = {"teste.stdout.log": False, "teste.stderr.log": False}
+    if result["phase"] != "test":
+        raise ValueError("Test started but its outcome is unknown")
+    failed = result["exitCode"] != 0
+    names = list(job["requiredEvidence"])
+    names.extend(job.get("failureEvidence" if failed else "successEvidence", []))
+    for name in names:
+        relative = Path(name)
+        if relative.anchor or not relative.parts or ".." in relative.parts or ":" in name:
+            raise ValueError("Invalid artifact path")
+        required["artefatos/" + relative.as_posix()] = True
+    # Do not follow directory links or skip unreadable directories.
+    stack = [local_path(evidence / "artefatos")]
+    while stack:
+        for entry in stack.pop().iterdir():
+            path = local_path(entry)
+            if path.is_dir():
+                stack.append(path)
+            elif path.is_file():
+                required.setdefault(path.relative_to(evidence).as_posix(), False)
+            else:
+                raise ValueError("Unexpected artifact type")
+    if failed and not names and job.get("successEvidence"):
+        if not any(local_path(evidence / name).stat().st_size for name in required):
+            raise ValueError("Failed test without diagnostic output")
+    return required
+
+
 def main():
     job = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
     evidence = local_path(Path(job["evidence"]))
@@ -178,10 +208,6 @@ def main():
                 result["shutdownIssue"] = stop_error
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             result["reason"] = str(error)
-        # If the test started, its declared artifacts are required even after failure.
-        if (evidence / "teste.stdout.log").exists():
-            required.update({"teste.stdout.log": False, "teste.stderr.log": False})
-            required.update({f"artefatos/{name}": True for name in job["requiredEvidence"]})
         if (evidence / "avd-create.txt").exists():
             required["avd-create.txt"] = False
         if (evidence / "emulator-environment.json").exists():
@@ -190,6 +216,8 @@ def main():
             required["pre-voo.json"] = True
         save_json(evidence / "session-result.json", result)
         try:
+            if (evidence / "teste.stdout.log").exists() or result["phase"] == "test":
+                required.update(test_evidence(job, evidence, result))
             approve(required)
         except (OSError, ValueError) as error:
             save_json(evidence / "preservacao-pendente.json", {"reason": str(error)})
