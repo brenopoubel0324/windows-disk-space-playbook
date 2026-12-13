@@ -70,7 +70,7 @@ O WindowsCheck abre o painel com dados sintéticos, verifica estados ausentes, g
 
 ### Comparar revisões
 
-Além do pacote normal, a bancada compara duas cópias instrumentadas nos pushes e disparos manuais. O [preparo](Bench/Build-Pair.ps1) reconstrói A (0.1.2) com o [delta das fontes](Bench/reference-012.patch) sobre `e8024a63f9cd16d5670dd70fea3d33fb33c42ee6`. B vem da revisão testada. As duas leem o mesmo histórico sintético, consultam os volumes virtuais e sinalizam quando o WPF chega a ApplicationIdle após montar as oito colunas. Esse sinal estima quando os dados estão prontos. A apresentação física do quadro não é medida.
+Além do pacote normal, a bancada compara duas cópias instrumentadas nos pushes e disparos manuais. O [preparo](Bench/Build-Pair.ps1) reconstrói A (0.1.2) com o [delta das fontes](Bench/reference-012.patch) sobre `e8024a63f9cd16d5670dd70fea3d33fb33c42ee6`. B vem da revisão testada. As duas usam o histórico e a data local de 8 de maio de 2026 definidos em [SampleData](Tests/SampleData.cs), consultam os volumes virtuais e sinalizam quando o WPF chega a ApplicationIdle após montar as oito colunas. Esse sinal estima quando os dados estão prontos. A apresentação física do quadro não é medida.
 
 O [coletor](Bench/Compare.ps1) descarta um aquecimento por versão e executa três sequências ABBA. A sondagem ocorre a cada 20 ms. WindowMs indica a primeira resposta da janela, ReadyMs indica o sinal do gráfico e StartCpuMs soma CPU até observar ambos. IdleCpuMs cobre os cinco segundos seguintes. A memória é medida ao fim desse intervalo. O resumo mostra medianas, variação relativa e hashes. Uma referência zero deixa a variação indefinida.
 

@@ -12,9 +12,11 @@ $signal = @'
         ShowDetails();
         _ = Dispatcher.InvokeAsync(() =>
         {
-            if (state is null || Chart.Children.Count != 8 || !IsLoaded)
-                throw new InvalidDataException("Histórico de ensaio ausente.");
-            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"ready-{Environment.ProcessId}"), "ok");
+            bool valid = state is not null && Chart.Children.Count == 8 && IsLoaded &&
+                         ChartInfo.Text.Contains("7/8 dias");
+            var output = Path.Combine(AppContext.BaseDirectory, $"ready-{Environment.ProcessId}");
+            File.WriteAllText(output + ".tmp", valid ? "ok" : $"loaded={IsLoaded} columns={Chart.Children.Count}");
+            File.Move(output + ".tmp", output);
         }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 '@
 foreach ($name in 'A','B') {
@@ -32,11 +34,12 @@ foreach ($name in 'A','B') {
     if ($name -eq 'A' -and $version -ne '0.1.2') { throw 'Versão de referência inválida.' }
     $file = "$dir/diskmargin/App/MainWindow.xaml.cs"
     $src = Get-Content -LiteralPath $file -Raw
-    foreach ($anchor in '        ShowDetails();','Snapshot.Read(path)') {
+    foreach ($anchor in '        ShowDetails();','Snapshot.Read(path)','now = timestamp;') {
         if ([regex]::Matches($src, [regex]::Escape($anchor)).Count -ne 1) { throw "Rever o adaptador de ensaio ($anchor)." }
     }
+    Copy-Item "$repo/diskmargin/Tests/SampleData.cs" "$dir/diskmargin/App/SampleData.cs"
     $src.Replace('        ShowDetails();',$signal).Replace('Snapshot.Read(path)',
-        'Snapshot.Read(Path.Combine(AppContext.BaseDirectory, "sample.json"))') |
+        'SampleData.Read()').Replace('now = timestamp;', 'now = SampleData.Now;') |
         Set-Content -LiteralPath $file -Encoding utf8NoBOM -NoNewline
     dotnet publish "$dir/diskmargin/App" -c Release -o "$dir/out" -m:1
     if ($LASTEXITCODE) { throw "Falha na compilação $name" }

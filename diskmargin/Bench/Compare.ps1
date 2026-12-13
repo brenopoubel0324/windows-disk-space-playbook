@@ -20,11 +20,16 @@ function Measure-App([string]$Name, [int]$Seconds) {
         $window = $ready = $null
         do {
             $p.Refresh()
-            if ($p.HasExited -or $clock.Elapsed.TotalSeconds -gt 20) { throw "Abertura falhou em $Name" }
+            if ($p.HasExited) { throw "Saída prematura de $Name ($($p.ExitCode))" }
+            if ($clock.Elapsed.TotalSeconds -gt 20) { throw "Limite em $Name (janela=$window, dados=$ready)" }
             if ($null -eq $window -and $p.MainWindowTitle -eq 'DiskMargin' -and $p.Responding) {
                 $window = $clock.ElapsedMilliseconds
             }
-            if ($null -eq $ready -and [IO.File]::Exists($signal)) { $ready = $clock.ElapsedMilliseconds }
+            if ($null -eq $ready -and [IO.File]::Exists($signal)) {
+                $ready = $clock.ElapsedMilliseconds
+                $state = [IO.File]::ReadAllText($signal)
+                if ($state -ne 'ok') { throw "Gráfico inválido em $Name ($state)" }
+            }
             if ($null -ne $ready -and $null -ne $window) { break }
             Start-Sleep -Milliseconds 20
         } while ($true)
