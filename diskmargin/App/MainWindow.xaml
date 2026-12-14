@@ -82,75 +82,8 @@
      </StackPanel>
     </ScrollViewer>
    </TabItem>
-   <TabItem Header="Simular build">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-     <StackPanel Margin="0,0,5,0">
-      <Border Style="{StaticResource Card}">
-       <StackPanel x:Name="Inputs">
-        <TextBlock Text="Espaço necessário por volume" Style="{StaticResource Heading}"/>
-        <TextBlock Style="{StaticResource Note}" Margin="0,5,0,12"
-          Text="Inclua as pastas do projeto, saídas, evidências, Gradle, SDK e AVD que participarão da rodada. Windows, TEMP e TMP já entram na conta."/>
-        <DockPanel>
-         <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0">
-          <Button Content="Adicionar pastas" Click="AddFolders" HorizontalAlignment="Stretch" Padding="12,8"/>
-          <Button Content="Remover seleção" Click="RemoveFolders" HorizontalAlignment="Stretch" Margin="0,8,0,0" Padding="12,8"/>
-         </StackPanel>
-         <ListBox x:Name="Folders" MinHeight="105" MaxHeight="180" SelectionMode="Extended" AutomationProperties.Name="Pastas da rodada"
-                  ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-        </DockPanel>
-        <StackPanel Orientation="Horizontal" Margin="0,18,0,10">
-         <StackPanel Width="165">
-          <Label Target="{Binding ElementName=MarginInput}" Content="Margem final (GiB)" Padding="0,0,0,5"/>
-          <TextBox x:Name="MarginInput" Text="30" TextChanged="OnEstimateChanged" MaxLength="4"/>
-         </StackPanel>
-         <StackPanel Width="165" Margin="18,0,18,0">
-          <Label Target="{Binding ElementName=PeakInput}" Content="Pico previsto (GiB)" Padding="0,0,0,5"/>
-          <TextBox x:Name="PeakInput" Text="8" TextChanged="OnEstimateChanged" MaxLength="4"/>
-         </StackPanel>
-         <Button Content="Simular espaço" Click="OnPlan" Style="{StaticResource Action}" VerticalAlignment="Bottom"/>
-        </StackPanel>
-        <TextBlock Style="{StaticResource Note}" Text="Use números inteiros de 1 a 2048 GiB. Para o emulador descartável, considere um pico de pelo menos 8 GiB."/>
-       </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,14,0,0">
-       <StackPanel>
-        <TextBlock x:Name="PlanSummary" Style="{StaticResource Heading}" TextWrapping="Wrap"/>
-        <StackPanel x:Name="Plans" Margin="0,10"/>
-        <TextBlock Style="{StaticResource Note}" Text="Cada volume precisa comportar a margem e o pico completos. A simulação não reserva espaço. Na execução, o playbook verifica novamente o espaço, as travas e o ReTrim."/>
-       </StackPanel>
-      </Border>
-     </StackPanel>
-    </ScrollViewer>
-   </TabItem>
-   <TabItem Header="Diagnóstico">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-     <StackPanel Margin="0,0,5,0">
-      <Border Style="{StaticResource Card}">
-       <StackPanel>
-        <TextBlock Text="Queda de espaço livre" Style="{StaticResource Heading}"/>
-        <TextBlock x:Name="Correlation" Style="{StaticResource Note}" Margin="0,6,0,0"/>
-       </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,14,0,0">
-       <StackPanel>
-        <TextBlock Text="Quick Boot dos emuladores" Style="{StaticResource Heading}"/>
-        <TextBlock x:Name="Candidates" TextWrapping="Wrap" Margin="0,9,0,5"/>
-        <TextBlock Style="{StaticResource Note}" Text="Estimativa lógica dos arquivos ram.img. Para medir a alocação, compare a coluna Alocado no WizTree ou use o Sysinternals DU antes e depois da limpeza."/>
-        <TextBlock x:Name="Observed" Style="{StaticResource Note}" Margin="0,5,0,10"/>
-        <Button x:Name="ScanButton" Content="Consultar laboratórios autorizados" Click="OnScan" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
-        <TextBlock x:Name="ScanResult" TextWrapping="Wrap" Margin="0,9,0,0"/>
-       </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,14,0,0">
-       <StackPanel>
-        <TextBlock Text="ReTrim do SSD" Style="{StaticResource Heading}"/>
-        <TextBlock x:Name="Trim" TextWrapping="Wrap" Margin="0,9,0,5"/>
-        <TextBlock Style="{StaticResource Note}" Text="O ReTrim é manutenção do SSD. Uma solicitação não confirma conclusão nem ganho de espaço."/>
-       </StackPanel>
-      </Border>
-     </StackPanel>
-    </ScrollViewer>
-   </TabItem>
+   <TabItem x:Name="BuildTab" Header="Simular build"/>
+   <TabItem x:Name="DetailsTab" Header="Diagnóstico"/>
   </TabControl>
  </DockPanel>
 </Window>

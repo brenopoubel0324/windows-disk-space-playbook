@@ -60,9 +60,9 @@ internal static class Program
             throw new InvalidDataException("Estado ausente.");
         window.ShowSnapshot(sample, disks, time);
         if (window.Chart.Children.Count != 8 || !window.ChartInfo.Text.Contains("7/8 dias") || window.AreaRows.Children.Count != 3 ||
-            !window.Trim.Text.Contains("Aguardando confirmação") || !window.Available.Text.Contains("85,45"))
+            !window.Available.Text.Contains("85,45"))
             throw new InvalidDataException($"Painel incompleto. Histórico {window.Chart.Children.Count} colunas, {window.ChartInfo.Text}. " +
-                $"Áreas {window.AreaRows.Children.Count}. ReTrim {window.Trim.Text}. Livre {window.Available.Text}.");
+                $"Áreas {window.AreaRows.Children.Count}. Livre {window.Available.Text}.");
         window.Volumes.SelectedIndex = 1;
         if (window.Available.Text != "indisponível") throw new InvalidDataException("Volume indisponível.");
         window.Volumes.SelectedIndex = 0;
@@ -79,6 +79,31 @@ internal static class Program
         if (window.Chart.Children.Count != 8 || !window.ChartInfo.Text.Contains("7/8 dias"))
             throw new InvalidDataException("O gráfico não voltou após recuperar o registro.");
         if (window.Tabs.Items.Count != 3) throw new InvalidDataException("Esperadas três abas.");
+        if (window.BuildTab.Content != null || window.DetailsTab.Content != null)
+            throw new InvalidDataException("Uma aba secundária foi criada antes da seleção.");
+        window.Tabs.SelectedIndex = 1;
+        if (window.BuildTab.Content is not BuildPane build || window.DetailsTab.Content != null ||
+            build.MarginInput.Text != "30" || build.PeakInput.Text != "8")
+            throw new InvalidDataException("Inicialização da simulação incorreta.");
+        build.MarginInput.Text = "42";
+        build.Folders.Items.Add(@"C:\Exemplo");
+        window.Tabs.SelectedIndex = 2;
+        if (window.DetailsTab.Content is not DetailsPane details ||
+            !details.Trim.Text.Contains("Aguardando confirmação"))
+            throw new InvalidDataException("Diagnóstico não recebeu a última leitura.");
+        window.Tabs.SelectedIndex = 0;
+        window.ShowSnapshot(new(null, "Sem registro"), disks, time);
+        if (details.Trim.Text.Contains("Aguardando confirmação"))
+            throw new InvalidDataException("Diagnóstico oculto manteve a leitura anterior.");
+        window.ShowSnapshot(sample, disks, time);
+        window.Tabs.SelectedIndex = 1;
+        if (window.BuildTab.Content != build || build.MarginInput.Text != "42" || build.Folders.Items.Count != 1)
+            throw new InvalidDataException("Trocar de aba perdeu os dados da simulação.");
+        build.Folders.Items.Clear();
+        build.MarginInput.Text = "30";
+        window.Tabs.SelectedIndex = 2;
+        if (window.DetailsTab.Content != details || !details.Trim.Text.Contains("Aguardando confirmação"))
+            throw new InvalidDataException("Diagnóstico não foi atualizado ao recuperar o registro.");
         for (int i = 0; i < window.Tabs.Items.Count; i++)
         {
             window.Tabs.SelectedIndex = i;

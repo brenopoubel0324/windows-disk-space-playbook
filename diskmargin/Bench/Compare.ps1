@@ -78,6 +78,6 @@ foreach ($row in Compare-Pair $rows) {
     Write-Result ('| {0} | {1:F2} | {2:F2} | {3} |' -f $row.Metric,$row.A,$row.B,$pct)
     if ($row.Review) { Write-Host "::warning::Rever $($row.Metric) em outra rodada independente." }
 }
-$steady = Measure-App B 60
+$steady = Measure-App B 300
 Write-Result ''
-Write-Result ('B em 60 s · 12 respostas · variação privada {0:F2} MiB · CPU {1:F2} ms' -f $steady.DeltaMiB,$steady.IdleCpuMs)
+Write-Result ('B em 300 s · 60 respostas · variação privada {0:F2} MiB · CPU {1:F2} ms' -f $steady.DeltaMiB,$steady.IdleCpuMs)

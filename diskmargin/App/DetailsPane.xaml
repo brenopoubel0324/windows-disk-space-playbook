@@ -1,0 +1,31 @@
+<UserControl x:Class="DiskMargin.DetailsPane" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="0,0,5,0">
+   <Border Style="{StaticResource Card}">
+    <StackPanel>
+     <TextBlock Text="Queda de espaço livre" Style="{StaticResource Heading}"/>
+     <TextBlock x:Name="Correlation" Style="{StaticResource Note}" Margin="0,6,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+    <StackPanel>
+     <TextBlock Text="Quick Boot dos emuladores" Style="{StaticResource Heading}"/>
+     <TextBlock x:Name="Candidates" TextWrapping="Wrap" Margin="0,9,0,5"/>
+     <TextBlock Style="{StaticResource Note}" Text="Estimativa lógica dos arquivos ram.img. Para medir a alocação, compare a coluna Alocado no WizTree ou use o Sysinternals DU antes e depois da limpeza."/>
+     <TextBlock x:Name="Observed" Style="{StaticResource Note}" Margin="0,5,0,10"/>
+     <Button x:Name="ScanButton" Content="Consultar laboratórios autorizados" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
+     <TextBlock x:Name="ScanResult" TextWrapping="Wrap" Margin="0,9,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+    <StackPanel>
+     <TextBlock Text="ReTrim do SSD" Style="{StaticResource Heading}"/>
+     <TextBlock x:Name="Trim" TextWrapping="Wrap" Margin="0,9,0,5"/>
+     <TextBlock Style="{StaticResource Note}" Text="O ReTrim é manutenção do SSD. Uma solicitação não confirma conclusão nem ganho de espaço."/>
+    </StackPanel>
+   </Border>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

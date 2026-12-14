@@ -12,7 +12,9 @@ A compilação de teste não possui assinatura digital. Respeite a política de 
 
 ## Interpretar os dados
 
-Na versão 0.1.3, o painel começa a ler os volumes e o registro enquanto prepara a janela. A renderização por software vale só para o DiskMargin. Na bancada Windows com Intel Iris Xe, ela reduziu o uso de memória, mas a janela demorou um pouco mais para responder. O resultado pode variar com a máquina e a carga.
+A candidata 0.1.4 cria **Simular build** e **Diagnóstico** no primeiro acesso a cada aba. Voltar à simulação preserva as pastas e os valores digitados. O diagnóstico acompanha o registro mais recente, mesmo se você atualizar o painel em outra aba.
+
+Desde a versão 0.1.3, o painel começa a ler os volumes e o registro enquanto prepara a janela. A renderização por software vale só para o DiskMargin. Na bancada Windows com Intel Iris Xe, ela reduziu o uso de memória, mas a janela demorou um pouco mais para responder. O resultado pode variar com a máquina e a carga.
 
 **Atualizar** refaz o gráfico mesmo quando a série escolhida continua igual. Se o registro ficar indisponível, o painel remove as colunas antigas até obter uma nova leitura válida.
 
@@ -70,11 +72,11 @@ O WindowsCheck abre o painel com dados sintéticos, verifica estados ausentes, g
 
 ### Comparar revisões
 
-Além do pacote normal, a bancada compara duas cópias instrumentadas nos pushes e disparos manuais. O [preparo](Bench/Build-Pair.ps1) reconstrói A (0.1.2) com o [delta das fontes](Bench/reference-012.patch) sobre `e8024a63f9cd16d5670dd70fea3d33fb33c42ee6`. B vem da revisão testada. As duas usam o histórico e a data local de 8 de maio de 2026 definidos em [SampleData](Tests/SampleData.cs), consultam os volumes virtuais e sinalizam quando o WPF chega a ApplicationIdle após montar as oito colunas. Esse sinal estima quando os dados estão prontos. A apresentação física do quadro não é medida.
+Além do pacote normal, a bancada compara duas cópias instrumentadas nos pushes e disparos manuais. O [preparo](Bench/Build-Pair.ps1) compila A (0.1.3) diretamente da revisão `ef9ba18ae193af6697d9aa3f4ac5462933a8bdbc`. B vem da revisão testada. As duas usam o histórico e a data local de 8 de maio de 2026 definidos em [SampleData](Tests/SampleData.cs), consultam os volumes virtuais e sinalizam quando o WPF chega a ApplicationIdle após montar as oito colunas. Esse sinal estima quando os dados estão prontos. A apresentação física do quadro não é medida.
 
 O [coletor](Bench/Compare.ps1) descarta um aquecimento por versão e executa três sequências ABBA. A sondagem ocorre a cada 20 ms. WindowMs indica a primeira resposta da janela, ReadyMs indica o sinal do gráfico e StartCpuMs soma CPU até observar ambos. IdleCpuMs cobre os cinco segundos seguintes. A memória é medida ao fim desse intervalo. O resumo mostra medianas, variação relativa e hashes. Uma referência zero deixa a variação indefinida.
 
-O alerta pede nova medição se o aumento superar 15% e atingir pelo menos 100 ms ou 5 MiB. São limites de triagem, sem reprovação automática por ruído. Falha de abertura, histórico ausente, travamento ou saída anormal interrompem o teste. Outra execução de B verifica respostas por um minuto. Ela não comprova estabilidade prolongada.
+O alerta pede nova medição se o aumento superar 15% e atingir pelo menos 100 ms ou 5 MiB. São limites de triagem, sem reprovação automática por ruído. Falha de abertura, histórico ausente, travamento ou saída anormal interrompem o teste. Outra execução de B verifica 60 respostas em cinco minutos de repouso. Esse intervalo não cobre uso prolongado nem mudanças de carga.
 
 Cada cópia instrumentada agenda o fechamento da própria janela dois segundos após o período de coleta. O coletor exige saída normal antes da próxima rodada. O executável comum não contém o temporizador e passa por um teste de fechamento externo separado.
 

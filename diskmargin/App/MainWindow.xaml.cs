@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Microsoft.Win32;
 using static DiskMargin.Display;
 
 namespace DiskMargin;
@@ -43,9 +42,9 @@ public partial class MainWindow : Window
     {
         var initialRead = autoLoad ? ReadAsync() : null;
         InitializeComponent();
+        Tabs.SelectionChanged += OnTabSelected;
         Closed += (_, _) => lifetime.Cancel();
         if (initialRead != null) Loaded += LoadOnce;
-        ResetPlan();
 
         async void LoadOnce(object sender, RoutedEventArgs e)
         {
@@ -66,8 +65,8 @@ public partial class MainWindow : Window
     private async Task RefreshAsync(Task<(Snapshot, Disk[])> read)
     {
         Busy(true);
-        ResetPlan();
-        ScanResult.Text = "A consulta só acontece ao clicar. Nenhum arquivo será removido.";
+        if (BuildTab.Content is BuildPane build) build.ResetPlan();
+        if (DetailsTab.Content is DetailsPane details) details.ScanResult.Text = ScanHint;
         Footer.Text = "Lendo volumes e registro local…";
         try
         {
@@ -138,23 +137,47 @@ public partial class MainWindow : Window
     private void OnDrive(object sender, SelectionChangedEventArgs e) => ShowDrive();
     private void OnTrackSize(object sender, SizeChangedEventArgs e) => Fill.Width = e.NewSize.Width * proportion;
 
+    private const string ScanHint = "A consulta só acontece ao clicar. Nenhum arquivo será removido.";
+
+    private void OnTabSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource != Tabs || Tabs.SelectedItem is not TabItem { Content: null } tab) return;
+        if (tab == BuildTab)
+        {
+            var build = new BuildPane();
+            build.Inputs.IsEnabled = Refresh.IsEnabled;
+            build.PlanButton.Click += OnPlan;
+            tab.Content = build;
+        }
+        else if (tab == DetailsTab)
+        {
+            var details = new DetailsPane();
+            details.ScanResult.Text = ScanHint;
+            details.ScanButton.IsEnabled = Refresh.IsEnabled;
+            details.ScanButton.Click += OnScan;
+            tab.Content = details;
+            ShowDetails();
+        }
+    }
+
     private void ShowDetails()
     {
+        if (DetailsTab.Content is not DetailsPane details) return;
         var drop = state?.UltimaQuedaPorArea;
         var changes = drop?.Areas?.OfType<Growth>().Select(a => $"{Display.Name(a.Area)} +{Size(a.AumentoLogicoGiB)}") ?? [];
-        Correlation.Text = drop == null ? "Sem queda registrada com comparação entre áreas."
+        details.Correlation.Text = drop == null ? "Sem queda registrada com comparação entre áreas."
             : $"{Time(drop.HorarioUtc)} · queda de {Size(drop.QuedaLivreGiB)}\n" +
               "Aumento lógico no mesmo período, sem atribuição de causa · " + string.Join("  /  ", changes.DefaultIfEmpty("sem aumento registrado")) +
               (drop.AreasSemComparacao is { Length: > 0 } skipped ? "\nSem comparação · " + string.Join(", ", skipped.Select(Display.Name)) : "");
 
-        Candidates.Text = state?.UltimaAnaliseUtc == null ? "Sem análise datada no monitor."
+        details.Candidates.Text = state?.UltimaAnaliseUtc == null ? "Sem análise datada no monitor."
             : $"Monitor · {Size(state.CandidatosGiB)} · registro {Age(state.UltimaAnaliseUtc, now, 15)}" +
               (string.IsNullOrWhiteSpace(state.Adiamento) ? "" : $"\nAdiamento · {state.Adiamento}") +
               (state.FalhasBusca is { Length: > 0 } ? "\nBusca incompleta no monitor." : "");
-        Observed.Text = state?.UltimaLimpeza is { VariacaoLivreBytes: long delta } cleaned
+        details.Observed.Text = state?.UltimaLimpeza is { VariacaoLivreBytes: long delta } cleaned
             ? $"Saldo livre observado em {Time(cleaned.HorarioUtc)} · {Delta(delta)}. Pode incluir outras atividades. Ganho duradouro não verificado."
             : "Sem registro de variação do espaço livre após limpeza.";
-        Trim.Text = TrimReport(state?.Otimizacao, now);
+        details.Trim.Text = TrimReport(state?.Otimizacao, now);
     }
 
     private void OnSeries(object sender, SelectionChangedEventArgs e)
@@ -210,71 +233,52 @@ public partial class MainWindow : Window
         rows.Children.Add(grid);
     }
 
-    private void AddFolders(object sender, RoutedEventArgs e)
-    {
-        var picker = new OpenFolderDialog { Multiselect = true, Title = "Pastas usadas na rodada" };
-        if (picker.ShowDialog(this) != true) return;
-        foreach (var path in picker.FolderNames)
-            if (!Folders.Items.Cast<string>().Contains(path, StringComparer.OrdinalIgnoreCase)) Folders.Items.Add(path);
-        ResetPlan();
-    }
-
-    private void RemoveFolders(object sender, RoutedEventArgs e)
-    {
-        foreach (var path in Folders.SelectedItems.Cast<string>().ToArray()) Folders.Items.Remove(path);
-        ResetPlan();
-    }
-
-    private void OnEstimateChanged(object sender, TextChangedEventArgs e)
-    {
-        if (PlanSummary is not null) ResetPlan();
-    }
-
-    private void ResetPlan()
-    {
-        Plans.Children.Clear();
-        PlanSummary.Text = Folders.Items.Count == 0 ? "Adicione as pastas para simular" : "Pronto para simular";
-    }
-
     private async void OnPlan(object sender, RoutedEventArgs e)
     {
-        ResetPlan();
-        if (Folders.Items.Count == 0) return;
-        if (!int.TryParse(MarginInput.Text, out int margin) || !int.TryParse(PeakInput.Text, out int peak)
+        if (BuildTab.Content is not BuildPane build) return;
+        build.ResetPlan();
+        if (build.Folders.Items.Count == 0) return;
+        if (!int.TryParse(build.MarginInput.Text, out int margin) || !int.TryParse(build.PeakInput.Text, out int peak)
             || margin is < 1 or > 2048 || peak is < 1 or > 2048)
         {
-            PlanSummary.Text = "Margem e pico devem estar entre 1 e 2048 GiB.";
+            build.PlanSummary.Text = "Margem e pico devem estar entre 1 e 2048 GiB.";
             return;
         }
-        var folders = Folders.Items.Cast<string>().ToArray();
-        await Query(PlanSummary, () => DiagnosticsRunner.PlanAsync(folders, margin, peak, lifetime.Token), plans =>
+        var folders = build.Folders.Items.Cast<string>().ToArray();
+        await Query(build.PlanSummary, () => DiagnosticsRunner.PlanAsync(folders, margin, peak, lifetime.Token), plans =>
         {
             var result = plans.All(p => p.Liberado == true) ? "Espaço suficiente" : "Espaço insuficiente";
-            PlanSummary.Text = $"{result} · {margin + peak} GiB por volume · {DateTime.Now:HH:mm:ss}";
+            build.PlanSummary.Text = $"{result} · {margin + peak} GiB por volume · {DateTime.Now:HH:mm:ss}";
             foreach (var p in plans)
             {
                 var after = p.LivreBytes - p.NecessarioBytes;
                 var amount = Math.Abs(after) is > 0 and < (DiskPlan.GiB / 100) ? $"{Math.Abs(after):N0} bytes" : Bytes(Math.Abs(after));
-                Row(Plans, $"{p.Volume}   {Bytes(p.LivreBytes)} livres", after < 0 ? $"Faltam {amount}" : $"Além da margem · {amount}", after < 0);
+                Row(build.Plans, $"{p.Volume}   {Bytes(p.LivreBytes)} livres", after < 0 ? $"Faltam {amount}" : $"Além da margem · {amount}", after < 0);
             }
         });
     }
 
     private async void OnScan(object sender, RoutedEventArgs e)
     {
-        await Query(ScanResult, () => DiagnosticsRunner.ScanAsync(lifetime.Token), scan =>
+        if (DetailsTab.Content is not DetailsPane details) return;
+        await Query(details.ScanResult, () => DiagnosticsRunner.ScanAsync(lifetime.Token), scan =>
         {
             var note = scan.FalhasBusca.Length > 0 ? "Busca incompleta · " + string.Join(", ", scan.FalhasBusca)
                 : scan.Avds.Length == 0 ? "Nenhum AVD localizado. Confira os laboratórios configurados."
                 : $"{scan.Avds.Length} AVD(s) consultado(s)";
-            ScanResult.Text = $"{DateTime.Now:HH:mm:ss} · {scan.Volume} · {note}";
+            details.ScanResult.Text = $"{DateTime.Now:HH:mm:ss} · {scan.Volume} · {note}";
             if (scan.Avds.Length > 0)
-                ScanResult.Text += $"\nEstimativa lógica · {Size(scan.CandidatosGiB)}" +
+                details.ScanResult.Text += $"\nEstimativa lógica · {Size(scan.CandidatosGiB)}" +
                     string.Concat(scan.Arquivos.Select(a => $"\n{a.Laboratorio} / {a.Avd} · {Size(a.GiB)}"));
         });
     }
 
-    private void Busy(bool busy) => Refresh.IsEnabled = Inputs.IsEnabled = ScanButton.IsEnabled = !busy;
+    private void Busy(bool busy)
+    {
+        Refresh.IsEnabled = !busy;
+        if (BuildTab.Content is BuildPane build) build.Inputs.IsEnabled = !busy;
+        if (DetailsTab.Content is DetailsPane details) details.ScanButton.IsEnabled = !busy;
+    }
 
     private async Task Query<T>(TextBlock status, Func<Task<T>> action, Action<T> render)
     {
