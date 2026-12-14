@@ -43,7 +43,8 @@ public record MonitorState(
 public record PointDay(DateOnly Date, DayEntry? Reading);
 public record DayEntry(string Area, string Dia, long? Ultimo, DateTimeOffset? HorarioUtc);
 public record Measurement(DateTimeOffset? HorarioUtc, AreaEntry?[]? Areas);
-public record AreaEntry(string Area, long? BytesLogicos, string? Motivo, long? UltimoValido, DateTimeOffset? UltimoValidoUtc);
+public record AreaEntry(string Area, long? BytesLogicos, string? Motivo, long? UltimoValido, DateTimeOffset? UltimoValidoUtc,
+    bool EmLote = false, DateTimeOffset? InicioLoteUtc = null);
 public record Drop(DateTimeOffset? HorarioUtc, decimal? QuedaLivreGiB, Growth?[]? Areas, string[]? AreasSemComparacao,
     DateTimeOffset? ReferenciaUtc = null);
 public record Growth(string Area, decimal? AumentoLogicoGiB);

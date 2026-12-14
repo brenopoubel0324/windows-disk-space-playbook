@@ -282,28 +282,70 @@ namespace DiskMargin {
         public long Bytes;
         public int Falhas;
         public bool Expirou;
-        public static Leitura Medir(string raiz, int limiteMs) {
-            var resultado = new Leitura();
-            var tempo = Stopwatch.StartNew();
-            var fila = new Stack<DirectoryInfo>();
-            fila.Push(new DirectoryInfo(raiz));
+        public readonly List<string> Partes = new List<string>();
+        public bool Reutilizou;
+        private readonly Dictionary<string,long> anteriores = new Dictionary<string,long>();
+        private readonly Stopwatch tempo = Stopwatch.StartNew();
+        private int limite;
+        private System.Security.Cryptography.SHA256 hash;
+        private string Chave(DirectoryInfo pasta) {
+            var id = pasta.FullName + "|" + pasta.CreationTimeUtc.Ticks + "|" + pasta.LastWriteTimeUtc.Ticks;
+            return BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(id))).Replace("-", "");
+        }
+        private void Visitar(DirectoryInfo pasta, int nivel) {
+            if (tempo.ElapsedMilliseconds >= limite) { Expirou = true; return; }
+            if (nivel > 128) { Falhas++; return; }
+            long inicio = tempo.ElapsedMilliseconds, baseBytes = Bytes;
+            int pos = Partes.Count, erros = Falhas;
             var ignorar = FileAttributes.ReparsePoint | FileAttributes.Offline;
-            while (fila.Count != 0) {
-                if (tempo.ElapsedMilliseconds >= limiteMs) { resultado.Expirou = true; break; }
-                var pasta = fila.Pop();
-                try {
-                    pasta.Refresh();
-                    if (!pasta.Exists || (pasta.Attributes & ignorar) != 0) { resultado.Falhas++; continue; }
-                    foreach (var item in pasta.EnumerateFileSystemInfos()) {
-                        if (tempo.ElapsedMilliseconds >= limiteMs) { resultado.Expirou = true; return resultado; }
-                        if ((item.Attributes & ignorar) != 0) continue;
-                        var sub = item as DirectoryInfo;
-                        if (sub != null) fila.Push(sub);
-                        else resultado.Bytes = checked(resultado.Bytes + ((FileInfo)item).Length);
+            try {
+                pasta.Refresh();
+                if (!pasta.Exists || (pasta.Attributes & ignorar) != 0) { Falhas++; return; }
+                string chave = null;
+                if (nivel > 0 && nivel <= 6 && anteriores.Count != 0) {
+                    chave = Chave(pasta);
+                    long subtotal;
+                    if (anteriores.TryGetValue(chave, out subtotal)) {
+                        Bytes = checked(Bytes + subtotal);
+                        if (Partes.Count < 2048) Partes.Add(chave + ":" + subtotal);
+                        Reutilizou = true;
+                        return;
                     }
-                } catch (UnauthorizedAccessException) { resultado.Falhas++; }
-                  catch (IOException) { resultado.Falhas++; }
+                }
+                var pastas = new List<DirectoryInfo>();
+                foreach (var item in pasta.EnumerateFileSystemInfos()) {
+                    if (tempo.ElapsedMilliseconds >= limite) { Expirou = true; return; }
+                    if ((item.Attributes & ignorar) != 0) continue;
+                    var sub = item as DirectoryInfo;
+                    if (sub != null) pastas.Add(sub);
+                    else Bytes = checked(Bytes + ((FileInfo)item).Length);
+                }
+                foreach (var sub in pastas) {
+                    Visitar(sub, nivel + 1);
+                    if (Expirou) return;
+                }
+                // Registrar só subárvores completas. Um pai substitui as partes filhas.
+                if (nivel > 0 && nivel <= 6 && erros == Falhas && pos < 2048 &&
+                    tempo.ElapsedMilliseconds - inicio >= (nivel == 1 ? 4 : 40)) {
+                    Partes.RemoveRange(pos, Partes.Count - pos);
+                    Partes.Add((chave ?? Chave(pasta)) + ":" + (Bytes - baseBytes));
+                }
+            } catch (UnauthorizedAccessException) { Falhas++; }
+              catch (IOException) { Falhas++; }
+        }
+        public static Leitura Medir(string raiz, int limiteMs, string[] partes) {
+            var resultado = new Leitura();
+            resultado.limite = limiteMs;
+            if (partes != null && partes.Length <= 2048) {
+                foreach (string s in partes) {
+                    long valor;
+                    if (s != null && s.Length > 65 && s[64] == ':' &&
+                        long.TryParse(s.Substring(65), out valor) && valor >= 0)
+                        resultado.anteriores[s.Substring(0,64)] = valor;
+                }
             }
+            using (resultado.hash = System.Security.Cryptography.SHA256.Create())
+                resultado.Visitar(new DirectoryInfo(raiz), 0);
             return resultado;
         }
     }
@@ -311,14 +353,16 @@ namespace DiskMargin {
 '@
 }
 
-function Measure-SSDTrackArea([string]$Caminho, [int]$LimiteMs = 6500) {
+function Measure-SSDTrackArea([string]$Caminho, [int]$LimiteMs = 6500, [string[]]$Partes) {
+    $script:detalheLeitura = $null
     $script:falhaArea = 'Ausente ou redirecionada'
     $root = Get-DirectorySemRedirecionamento $Caminho
     if ($null -eq $root -or $root.Root.Name -ne $volume.Name) { return $null }
 
     try {
         Initialize-LeitorSSD
-        $leitura = [DiskMargin.Leitura]::Medir($root.FullName, $LimiteMs)
+        $leitura = [DiskMargin.Leitura]::Medir($root.FullName, $LimiteMs, $Partes)
+        $script:detalheLeitura = $leitura
         if ($leitura.Expirou -or $leitura.Falhas) {
             $motivo = if ($leitura.Expirou) { 'Tempo esgotado' } else { "Pastas sem leitura: $($leitura.Falhas)" }
             $script:falhaArea = "$motivo. Parcial: $(ConvertTo-GiB $leitura.Bytes) GiB"
@@ -406,11 +450,15 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
 
     $medidas = @()
     $orcamento = [Diagnostics.Stopwatch]::StartNew()
-    if ($Atualizar -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
+    $retomarAreas = @($anterior.Areas | Where-Object { $_.Partes -or $_.Motivo -like 'Tempo esgotado*' }).Count -gt 0
+    if ($Atualizar -or $retomarAreas -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
         $medidas = @(foreach ($nome in $Pastas.Keys) {
             $base = $anterior.Areas | Where-Object Area -eq $nome | Select-Object -First 1
             $restante = 75000 - $orcamento.ElapsedMilliseconds
             $inicioArea = $orcamento.ElapsedMilliseconds
+            $inicioLote = $null
+            $pendentes = $null
+            $emLote = $false
             if ($restante -le 0) {
                 $bytes = $null
                 $script:falhaArea = 'Limite global da medição'
@@ -419,13 +467,31 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
                 $script:falhaArea = $LoteGit.Motivo
             } else {
                 $limite = switch ($nome) { 'TempUsuario' { 20000 } 'TestesGradle' { 42000 } default { 6500 } }
-                $bytes = Measure-SSDTrackArea $Pastas[$nome] ([math]::Min($limite, [int]$restante))
+                $partes = $null
+                $divisivel = $nome -in 'TempUsuario','TestesGradle'
+                if ($divisivel -and !$Atualizar -and $base.Partes -and $base.InicioLoteUtc) {
+                    try {
+                        $data = ([datetime]$base.InicioLoteUtc).ToUniversalTime()
+                        if ($data -le $Agora -and $data -ge $Agora.AddMinutes(-35)) {
+                            $partes = $base.Partes
+                            $inicioLote = $data.ToString('o')
+                        }
+                    } catch { $partes = $null }
+                }
+                $bytes = Measure-SSDTrackArea $Pastas[$nome] ([math]::Min($limite, [int]$restante)) $partes
+                if ($divisivel -and $script:detalheLeitura.Expirou -and $script:detalheLeitura.Partes.Count) {
+                    $pendentes = $script:detalheLeitura.Partes.ToArray()
+                    if (!$inicioLote) { $inicioLote = $Agora.ToString('o') }
+                    $script:falhaArea = "Lote em andamento. Partes concluídas: $($pendentes.Count)"
+                }
+                $emLote = [bool]$script:detalheLeitura.Reutilizou
             }
             $valido = if ($null -ne $bytes) { $bytes } else { $base.UltimoValido }
             $hora = if ($null -ne $bytes) { $Agora.ToString('o') } else { $base.UltimoValidoUtc }
             [pscustomobject]@{
                 Area = $nome; BytesLogicos = $bytes; Motivo = $script:falhaArea
                 DuracaoMs = $orcamento.ElapsedMilliseconds - $inicioArea
+                Partes = $pendentes; InicioLoteUtc = $inicioLote; EmLote = $emLote
                 UltimoValido = $valido; UltimoValidoUtc = $hora
             }
         })
@@ -433,7 +499,8 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
             $ignoradas = @()
             $cresceram = @(foreach ($medida in $medidas) {
                 $base = $anterior.Areas | Where-Object Area -eq $medida.Area | Select-Object -First 1
-                if ($medida.Area -eq 'BancadasGit' -or $null -eq $base.BytesLogicos -or $null -eq $medida.BytesLogicos) {
+                if ($medida.Area -eq 'BancadasGit' -or $medida.EmLote -or $base.EmLote -or
+                    $null -eq $base.BytesLogicos -or $null -eq $medida.BytesLogicos) {
                     $ignoradas += $medida.Area
                     continue
                 }
@@ -524,7 +591,8 @@ function Invoke-Verificacao([switch]$Instalacao) {
     $retomar = $LimparQuickBoot -and $estado.CandidatosGiB -gt 0 -and !(Test-EmuladorAtivo)
     $analise = $antes -lt $limiteLimpeza -and ($retomar -or $migrar -or $Instalacao -or !$estado.UltimaAnaliseUtc -or
         ([datetime]$estado.UltimaAnaliseUtc).ToUniversalTime() -le $agora.AddMinutes(-15))
-    if ($migrar -or $analise -or !$estado.MedicaoAreas -or $queda -ge 2GB -or
+    $pendente = @($estado.MedicaoAreas.Areas | Where-Object { $_.Partes -or $_.Motivo -like 'Tempo esgotado*' }).Count -gt 0
+    if ($migrar -or $analise -or $pendente -or !$estado.MedicaoAreas -or $queda -ge 2GB -or
         ([datetime]$estado.MedicaoAreas.HorarioUtc).ToUniversalTime() -gt $agora -or
         ([datetime]$estado.MedicaoAreas.HorarioUtc).ToUniversalTime() -le $agora.AddMinutes(-15)) {
         $avds = @(Find-Avd)

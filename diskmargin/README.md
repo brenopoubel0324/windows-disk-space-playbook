@@ -12,7 +12,13 @@ A compilação de teste não possui assinatura digital. Respeite a política de 
 
 ## Interpretar os dados
 
-Na candidata 0.1.5, **Diagnóstico** separa a queda recente da última comparação
+Na candidata 0.1.6, o painel indica o início do lote quando o monitor precisou
+de mais de uma rodada para medir temporários ou testes Gradle. Durante a leitura,
+a área incompleta continua sem total atual. Confira a última medição válida
+e aguarde o próximo disparo do monitor antes de atualizar. O painel não inicia
+a varredura.
+
+Desde a versão 0.1.5, **Diagnóstico** separa a queda recente da última comparação
 por área. Confira os dois horários antes de investigar uma pasta. O monitor
 compara crescimentos lógicos de pelo menos 128 MiB e exclui as bancadas Git
 desse cálculo porque a leitura é feita em lotes. Falhas da medição mais recente
@@ -28,7 +34,7 @@ ou vencida não comprova o espaço recuperável.
 e pico. Margem exata significa que não sobra espaço além da reserva desejada.
 Um déficit em qualquer volume impede a rodada, mesmo com sobra nos demais.
 
-A candidata 0.1.4 cria **Simular build** e **Diagnóstico** no primeiro acesso a cada aba. Voltar à simulação preserva as pastas e os valores digitados. O diagnóstico acompanha o registro mais recente, mesmo se você atualizar o painel em outra aba.
+Desde a versão 0.1.4, o painel cria **Simular build** e **Diagnóstico** no primeiro acesso a cada aba. Voltar à simulação preserva as pastas e os valores digitados. O diagnóstico acompanha o registro mais recente, mesmo se você atualizar o painel em outra aba.
 
 Desde a versão 0.1.3, o painel começa a ler os volumes e o registro enquanto prepara a janela. A renderização por software vale só para o DiskMargin. Na bancada Windows com Intel Iris Xe, ela reduziu o uso de memória, mas a janela demorou um pouco mais para responder. O resultado pode variar com a máquina e a carga.
 

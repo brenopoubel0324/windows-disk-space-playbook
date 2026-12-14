@@ -90,6 +90,33 @@ try {
     $item = $parcial.MedicaoAreas.Areas[0]
     Confirmar ($null -eq $item.BytesLogicos -and $item.Motivo -and $item.UltimoValido -eq $ref -and
         $parcial.UltimaQuedaPorArea.AreasSemComparacao -contains 'Rodada') 'Medição parcial.'
+    # Simular uma parte concluída sem depender da velocidade do disco do runner.
+    $raizLote = [IO.Directory]::CreateDirectory((Join-Path $local 'lote'))
+    $sub = $raizLote.CreateSubdirectory('parte')
+    [IO.File]::WriteAllBytes((Join-Path $sub.FullName 'entrada'), [byte[]]@(1,2,3))
+    [IO.File]::WriteAllBytes((Join-Path $raizLote.FullName 'outra'), [byte[]]@(4,5))
+    $sub.Refresh()
+    $id = "$($sub.FullName)|$($sub.CreationTimeUtc.Ticks)|$($sub.LastWriteTimeUtc.Ticks)"
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($id))).Replace('-','') }
+    finally { $sha.Dispose() }
+    $pastasTeste = [ordered]@{ TestesGradle = $raizLote.FullName }
+    $a = Get-SSDTrackState $null $agora 51GB 0 $pastasTeste
+    $linha = $a.MedicaoAreas.Areas[0]
+    $linha.BytesLogicos = $null
+    $linha.Partes = @($key + ':3')
+    $linha.InicioLoteUtc = $agora.ToUniversalTime().ToString('o')
+    $anterior = $a | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+    $b = Get-SSDTrackState $anterior $agora.AddMinutes(5) 51GB 0 $pastasTeste
+    $resumo = $b.MedicaoAreas.Areas[0]
+    Confirmar ($resumo.EmLote -and $resumo.BytesLogicos -eq 5 -and !$resumo.Partes) 'Lote não retomado ou duplicado.'
+    $c = Get-SSDTrackState $b $agora.AddMinutes(10) 47GB 4GB $pastasTeste
+    Confirmar ($c.UltimaQuedaPorArea.AreasSemComparacao -contains 'TestesGradle') 'Lote usado para explicar queda.'
+    $d = Get-SSDTrackState $anterior $agora.AddMinutes(36) 50GB 0 $pastasTeste
+    Confirmar (!$d.MedicaoAreas.Areas[0].EmLote -and $d.MedicaoAreas.Areas[0].BytesLogicos -eq 5) 'Lote vencido reutilizado.'
+    [IO.Directory]::SetLastWriteTimeUtc($sub.FullName,$agora.AddDays(-2).ToUniversalTime())
+    $e = Get-SSDTrackState $anterior $agora.AddMinutes(6) 50GB 0 $pastasTeste
+    Confirmar (!$e.MedicaoAreas.Areas[0].EmLote -and $e.MedicaoAreas.Areas[0].BytesLogicos -eq 5) 'Metadados alterados ignorados.'
     $git = Join-Path $local 'Git'
     foreach ($n in 1..8) {
         $pasta = [IO.Directory]::CreateDirectory((Join-Path $git "repo-$n"))

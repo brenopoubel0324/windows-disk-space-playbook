@@ -60,7 +60,8 @@ public static class Display
 
     public static string AreaValue(AreaEntry a)
     {
-        if (a.BytesLogicos >= 0) return Bytes(a.BytesLogicos);
+        if (a.BytesLogicos >= 0)
+            return Bytes(a.BytesLogicos) + (a.EmLote ? $" · lote iniciado em {Time(a.InicioLoteUtc)}" : "");
         var last = a.UltimoValido >= 0 ? $" · última válida {Bytes(a.UltimoValido)} em {Time(a.UltimoValidoUtc)}" : "";
         return $"Incompleta · {a.Motivo ?? "sem leitura"}{last}";
     }

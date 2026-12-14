@@ -10,6 +10,15 @@ public class Contracts
     private static readonly DateTimeOffset Now = SampleData.Now;
 
     [Fact]
+    public void CombinedMeasurementsDoNotLookInstantaneous()
+    {
+        var area = new AreaEntry("TestesGradle", DiskPlan.GiB, null, null, null, true, Now.AddMinutes(-5));
+        Assert.Contains("lote iniciado", Display.AreaValue(area));
+        Assert.DoesNotContain("lote iniciado", Display.AreaValue(area with { EmLote = false }));
+        Assert.Contains("Incompleta", Display.AreaValue(area with { BytesLogicos = null }));
+    }
+
+    [Fact]
     public void UnknownCauseAndLimitingVolumeAreIndependent()
     {
         var s = Sample with

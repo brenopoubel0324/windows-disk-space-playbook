@@ -100,6 +100,8 @@ O monitor percorre até seis pastas de worktrees por disparo, priorizando as mai
 
 O leitor de metadados usa `Add-Type` quando precisa medir as pastas. O lote Git tem até 20 segundos, com até 15 por pasta. A rodada das demais áreas tem orçamento de 75 segundos, com até 20 para temporários, 42 para testes Gradle e 6,5 para cada outra área. Os limites são verificados entre entradas. Uma chamada lenta do sistema pode ultrapassá-los. Confira `MedicaoAreas.Areas[].DuracaoMs` e `Motivo`. Uma leitura interrompida, incompleta ou impedida pela política do sistema preserva o último total válido e fica fora da comparação. O tamanho parcial serve apenas para diagnóstico.
 
+Se faltar tempo em `TempUsuario` ou `TestesGradle`, o próximo disparo reaproveita até 2.048 subtotais completos por área por até 35 minutos. O monitor redescobre as pastas e confere identificadores calculados com o caminho e as datas de criação e modificação do diretório. Não abre caminhos fornecidos pelo registro. Alterações internas podem não mudar a data da pasta. Por isso, `EmLote` identifica uma estimativa de horários diferentes, excluída das comparações de queda e de qualquer decisão de descarte. Após completar a leitura, o monitor descarta os subtotais. Nenhuma parte pendente vale como espaço recuperável.
+
 `FalhasBusca` indica descoberta incompleta. Um valor nulo com `Motivo` significa medição indisponível. Consulte `UltimoValido` e seu horário. A tarefa limita o tempo de busca e medição e salva o estado por substituição atômica. O registro de queda mostra correlação temporal, sem atribuir a um processo toda a variação do disco.
 
 ### Atualização e reversão
