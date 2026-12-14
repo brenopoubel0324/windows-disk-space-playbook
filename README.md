@@ -6,6 +6,8 @@ O [roteiro para agentes](AGENTS.md) orienta a decisão sobre o que medir, o que 
 
 O [DiskMargin](diskmargin/README.md) é uma interface opcional de diagnóstico para Windows x64. Consulte o espaço livre e o histórico, simule uma rodada por volume e confira candidatos Quick Boot e o estado registrado do ReTrim. As rotinas abaixo funcionam sem instalar o painel.
 
+O [plano de ação do DiskMargin](docs/plano-diskmargin.md) descreve as próximas etapas e os critérios para validar cada mudança.
+
 ## Comece pela verificação
 
 Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou PowerShell 7.
