@@ -98,6 +98,8 @@ O histórico local mantém até oito datas. Cada linha guarda o primeiro e o úl
 
 O monitor percorre até seis pastas de worktrees por disparo, priorizando as mais antigas e as que faltam. Veja `LoteGit.Itens` para conferir horários e falhas. O total lógico de `BancadasGit` exige todas as leituras válidas dentro de 35 minutos. Por reunir horários diferentes, fica fora da atribuição de quedas instantâneas.
 
+O leitor de metadados usa `Add-Type` quando precisa medir as pastas. O lote Git tem até 20 segundos, com até 15 por pasta. A rodada das demais áreas tem orçamento de 75 segundos, com até 20 para temporários, 42 para testes Gradle e 6,5 para cada outra área. Os limites são verificados entre entradas. Uma chamada lenta do sistema pode ultrapassá-los. Confira `MedicaoAreas.Areas[].DuracaoMs` e `Motivo`. Uma leitura interrompida, incompleta ou impedida pela política do sistema preserva o último total válido e fica fora da comparação. O tamanho parcial serve apenas para diagnóstico.
+
 `FalhasBusca` indica descoberta incompleta. Um valor nulo com `Motivo` significa medição indisponível. Consulte `UltimoValido` e seu horário. A tarefa limita o tempo de busca e medição e salva o estado por substituição atômica. O registro de queda mostra correlação temporal, sem atribuir a um processo toda a variação do disco.
 
 ### Atualização e reversão
@@ -121,6 +123,8 @@ O exemplo usa um projeto confiável que contém `gradlew.bat`.
 A variável `BRENO_ANDROID_EVIDENCIAS` fornece um destino separado para saídas próprias do roteiro Gradle. Passe `-EvidenciasObrigatorias @('relatorio.json')` quando a rodada produzir esse arquivo. O executor reabre as evidências declaradas, confere o SHA-256 e grava o comprovante antes de descartar. As evidências padrão do Gradle e do Android permanecem em `builds` na pasta da rodada.
 
 A lista de descarte cobre bytecode, DEX e objetos sob diretórios de compilação gerada, e certos arquivos do cache de projeto criado com `--project-cache-dir`. Saídas desconhecidas permanecem na rodada, inclusive JSON, XML, CSV, APKs e relatórios em caminhos fora do padrão. O isolamento do Gradle organiza as saídas conhecidas. Use-o com scripts de build confiáveis.
+
+O executor também reconhece o `classes.jar` gerado pelas tarefas de empacotamento das classes do aplicativo e recursos extraídos pelo Robolectric em `test-tmp/robolectric-nativeruntime<dígitos>`. A limpeza desses recursos exige um arquivo `.obsolete` vazio no próprio diretório. Só entram fontes TTF/TTC, tabelas de hifenização, dados ICU e as bibliotecas de execução previstas na lista do [executor](scripts/Executar-TesteGradle.ps1). O código de saída do teste é preservado. Se faltar uma evidência obrigatória, a limpeza da rodada é suspensa. O executor não revisita rodadas antigas.
 
 ## Rodar em um Android Emulator descartável
 

@@ -8,6 +8,63 @@ public class Contracts
     private static string FileText(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
     private static MonitorState Sample => SampleData.Read().State!;
     private static readonly DateTimeOffset Now = SampleData.Now;
+
+    [Fact]
+    public void UnknownCauseAndLimitingVolumeAreIndependent()
+    {
+        var s = Sample with
+        {
+            HorarioUtc = Now, LivreBytes = 36 * DiskPlan.GiB, QuedaEmAte30MinGiB = 8,
+            UltimaQuedaPorArea = new(Now, 8, [], ["BancadasGit", "TestesGradle"], Now.AddMinutes(-20)),
+            UltimaAnaliseUtc = Now, CandidatosGiB = 0
+        };
+        var text = Display.DropReport(s, Now);
+        Assert.Contains("Origem indeterminada", text);
+        Assert.Contains("Bancadas Git", text);
+        Assert.Contains("Testes Gradle", text);
+        Assert.Contains(Display.Time(Now.AddMinutes(-20)), text);
+        Assert.Contains("0,00 GiB estimado", Display.CandidateReport(s, Now));
+        var plans = DiskPlan.Parse(FileText("plan.json"), Roots, 30, 8);
+        Assert.Contains("1 byte", Display.PlanResult(plans));
+        Assert.Contains(plans[1].Volume, Display.PlanResult(plans));
+        Assert.Contains("Margem exata", Display.PlanResult([plans[0]]));
+        Assert.Contains("Déficit de 2,00 GiB", Display.PlanResult([plans[0] with { LivreBytes = s.LivreBytes.Value, Liberado = false }]));
+    }
+
+    [Fact]
+    public void IncompleteCoverageDoesNotBecomeZero()
+    {
+        var s = Sample with { HorarioUtc = Now, UltimaAnaliseUtc = Now, CandidatosGiB = 0 };
+        foreach (var changed in new[] {
+            s with { FalhasBusca = ["Lab"] }, s with { FalhasBusca = null },
+            s with { Adiamento = "Emulador ativo" }, s with { CandidatosGiB = null },
+            s with { UltimaAnaliseUtc = null }, s with { UltimaAnaliseUtc = Now.AddMinutes(-16) },
+            s with { UltimaAnaliseUtc = Now.AddMinutes(1) }, s with { HorarioUtc = null },
+            s with { HorarioUtc = Now.AddMinutes(1) } })
+        {
+            var result = Display.CandidateReport(changed, Now);
+            Assert.Contains("inconclusiva", result);
+            Assert.DoesNotContain("0,00 GiB", result);
+        }
+        var scan = new Scan(@"C:\", ["Pixel"], [], 0, []);
+        Assert.Throws<InvalidDataException>(() => Scan.Parse(JsonSerializer.Serialize(scan with { CandidatosGiB = 2 })));
+        Assert.Throws<InvalidDataException>(() => Scan.Parse(JsonSerializer.Serialize(scan with { Avds = [""] })));
+        Assert.Contains("Nenhum candidato", Display.ScanReport(scan));
+        Assert.DoesNotContain("Nenhum candidato", Display.ScanReport(scan with { FalhasBusca = ["Lab"] }));
+        Assert.DoesNotContain("Nenhum candidato", Display.ScanReport(scan with { Avds = [] }));
+    }
+
+    [Fact]
+    public void DropRespectsTimestampsAndClearsWhenMonitorDisappears()
+    {
+        var old = Sample.UltimaQuedaPorArea!;
+        Assert.Contains("início indisponível", Display.DropReport(Sample, Now));
+        Assert.Contains("Sem acesso", Display.DropReport(Sample, Now));
+        Assert.Contains("inválida", Display.DropReport(Sample with { UltimaQuedaPorArea = old with { ReferenciaUtc = Now } }, Now));
+        Assert.Contains("inválida", Display.DropReport(Sample with { UltimaQuedaPorArea = old with { HorarioUtc = Now.AddMinutes(1) } }, Now));
+        Assert.DoesNotContain("Testes Gradle", Display.DropReport(null, Now));
+        Assert.Contains("Sem comparação por área", Display.DropReport(Sample with { UltimaQuedaPorArea = null }, Now));
+    }
     private static readonly string[] Roots = [@"C:\", @"D:\"];
 
     [Fact]

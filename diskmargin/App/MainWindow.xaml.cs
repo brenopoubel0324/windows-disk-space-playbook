@@ -163,17 +163,8 @@ public partial class MainWindow : Window
     private void ShowDetails()
     {
         if (DetailsTab.Content is not DetailsPane details) return;
-        var drop = state?.UltimaQuedaPorArea;
-        var changes = drop?.Areas?.OfType<Growth>().Select(a => $"{Display.Name(a.Area)} +{Size(a.AumentoLogicoGiB)}") ?? [];
-        details.Correlation.Text = drop == null ? "Sem queda registrada com comparação entre áreas."
-            : $"{Time(drop.HorarioUtc)} · queda de {Size(drop.QuedaLivreGiB)}\n" +
-              "Aumento lógico no mesmo período, sem atribuição de causa · " + string.Join("  /  ", changes.DefaultIfEmpty("sem aumento registrado")) +
-              (drop.AreasSemComparacao is { Length: > 0 } skipped ? "\nSem comparação · " + string.Join(", ", skipped.Select(Display.Name)) : "");
-
-        details.Candidates.Text = state?.UltimaAnaliseUtc == null ? "Sem análise datada no monitor."
-            : $"Monitor · {Size(state.CandidatosGiB)} · registro {Age(state.UltimaAnaliseUtc, now, 15)}" +
-              (string.IsNullOrWhiteSpace(state.Adiamento) ? "" : $"\nAdiamento · {state.Adiamento}") +
-              (state.FalhasBusca is { Length: > 0 } ? "\nBusca incompleta no monitor." : "");
+        details.Correlation.Text = DropReport(state, now);
+        details.Candidates.Text = CandidateReport(state, now);
         details.Observed.Text = state?.UltimaLimpeza is { VariacaoLivreBytes: long delta } cleaned
             ? $"Saldo livre observado em {Time(cleaned.HorarioUtc)} · {Delta(delta)}. Pode incluir outras atividades. Ganho duradouro não verificado."
             : "Sem registro de variação do espaço livre após limpeza.";
@@ -247,14 +238,9 @@ public partial class MainWindow : Window
         var folders = build.Folders.Items.Cast<string>().ToArray();
         await Query(build.PlanSummary, () => DiagnosticsRunner.PlanAsync(folders, margin, peak, lifetime.Token), plans =>
         {
-            var result = plans.All(p => p.Liberado == true) ? "Espaço suficiente" : "Espaço insuficiente";
-            build.PlanSummary.Text = $"{result} · {margin + peak} GiB por volume · {DateTime.Now:HH:mm:ss}";
-            foreach (var p in plans)
-            {
-                var after = p.LivreBytes - p.NecessarioBytes;
-                var amount = Math.Abs(after) is > 0 and < (DiskPlan.GiB / 100) ? $"{Math.Abs(after):N0} bytes" : Bytes(Math.Abs(after));
-                Row(build.Plans, $"{p.Volume}   {Bytes(p.LivreBytes)} livres", after < 0 ? $"Faltam {amount}" : $"Além da margem · {amount}", after < 0);
-            }
+            build.PlanSummary.Text = $"{PlanResult(plans)} · {margin + peak} GiB por volume · {DateTime.Now:HH:mm:ss}";
+            foreach (var p in plans.OrderBy(p => p.Balance))
+                Row(build.Plans, $"{p.Volume}   {Bytes(p.LivreBytes)} livres", MarginResult(p.Balance), p.Balance < 0);
         });
     }
 
@@ -263,13 +249,7 @@ public partial class MainWindow : Window
         if (DetailsTab.Content is not DetailsPane details) return;
         await Query(details.ScanResult, () => DiagnosticsRunner.ScanAsync(lifetime.Token), scan =>
         {
-            var note = scan.FalhasBusca.Length > 0 ? "Busca incompleta · " + string.Join(", ", scan.FalhasBusca)
-                : scan.Avds.Length == 0 ? "Nenhum AVD localizado. Confira os laboratórios configurados."
-                : $"{scan.Avds.Length} AVD(s) consultado(s)";
-            details.ScanResult.Text = $"{DateTime.Now:HH:mm:ss} · {scan.Volume} · {note}";
-            if (scan.Avds.Length > 0)
-                details.ScanResult.Text += $"\nEstimativa lógica · {Size(scan.CandidatosGiB)}" +
-                    string.Concat(scan.Arquivos.Select(a => $"\n{a.Laboratorio} / {a.Avd} · {Size(a.GiB)}"));
+            details.ScanResult.Text = $"{DateTime.Now:HH:mm:ss} · {ScanReport(scan)}";
         });
     }
 

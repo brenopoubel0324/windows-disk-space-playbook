@@ -17,7 +17,20 @@ function Test-IntermediarioGradle([string]$Relativo) {
     if ($Relativo -match '^builds\\[^\\]+\\(?:intermediates|generated)\\.+\.(?:class|dex|o|obj)$') {
         return $true
     }
+    if ($Relativo -match '^builds\\[^\\]+\\intermediates\\(?:compile|runtime)_app_classes_jar\\[\w-]+\\bundle[\w-]+ClassesTo(?:Compile|Runtime)Jar\\classes\.jar$') {
+        return $true
+    }
     return $Relativo -match '^cache-projeto\\(?:buildOutputCleanup|\d+(?:\.\d+)+(?:-[\w.-]+)?\\(?:checksums|executionHistory|fileChanges|fileHashes))\\[^\\]+\.(?:bin|properties)$'
+}
+
+function Test-RecursoRobolectric([string]$Relativo, [string]$Raiz) {
+    # Somente a extração temporária marcada como obsoleta pelo próprio runtime.
+    if ($Relativo -notmatch '^(builds\\[^\\]+\\test-tmp\\robolectric-nativeruntime[0-9]+)\\(?:fonts\\[\w.-]+\.(?:ttc|ttf)|hyphen-data\\hyph-[\w-]+\.hyb|icu\\icudt[0-9]+l\.dat|libandroid_runtime\.dll|robolectric-nativeruntime\.dll)$') {
+        return $false
+    }
+    $marcador = Get-CaminhoLocal (Join-Path $Raiz ($Matches[1] + '\.obsolete'))
+    $info = [IO.FileInfo]::new($marcador)
+    return $info.Exists -and $info.Length -eq 0
 }
 
 function Remove-IntermediariosGradle([string]$Execucao) {
@@ -39,7 +52,8 @@ function Remove-IntermediariosGradle([string]$Execucao) {
                     $resultado.ItensPendentes++
                 } elseif ($item -is [IO.DirectoryInfo]) {
                     $pendencias.Push($item.FullName)
-                } elseif (Test-IntermediarioGradle ($item.FullName.Substring($prefixo.Length))) {
+                } elseif ((Test-IntermediarioGradle ($item.FullName.Substring($prefixo.Length))) -or
+                    (Test-RecursoRobolectric ($item.FullName.Substring($prefixo.Length)) $Execucao)) {
                     try {
                         $arquivo = Get-CaminhoLocal $item.FullName
                         $bytes = [IO.FileInfo]::new($arquivo).Length

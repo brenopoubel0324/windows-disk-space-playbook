@@ -93,7 +93,7 @@ internal static class Program
             throw new InvalidDataException("Diagnóstico não recebeu a última leitura.");
         window.Tabs.SelectedIndex = 0;
         window.ShowSnapshot(new(null, "Sem registro"), disks, time);
-        if (details.Trim.Text.Contains("Aguardando confirmação"))
+        if (details.Trim.Text.Contains("Aguardando confirmação") || details.Correlation.Text.Contains("Testes Gradle"))
             throw new InvalidDataException("Diagnóstico oculto manteve a leitura anterior.");
         window.ShowSnapshot(sample, disks, time);
         window.Tabs.SelectedIndex = 1;
@@ -102,7 +102,8 @@ internal static class Program
         build.Folders.Items.Clear();
         build.MarginInput.Text = "30";
         window.Tabs.SelectedIndex = 2;
-        if (window.DetailsTab.Content != details || !details.Trim.Text.Contains("Aguardando confirmação"))
+        if (window.DetailsTab.Content != details || !details.Trim.Text.Contains("Aguardando confirmação") ||
+            !details.Correlation.Text.Contains("Testes Gradle") || !details.Candidates.Text.Contains("inconclusiva"))
             throw new InvalidDataException("Diagnóstico não foi atualizado ao recuperar o registro.");
         for (int i = 0; i < window.Tabs.Items.Count; i++)
         {

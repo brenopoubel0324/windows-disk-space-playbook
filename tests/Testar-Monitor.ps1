@@ -72,7 +72,14 @@ try {
     $null = Remove-RamQuickBoot $novo[0] $antes
     Confirmar (![IO.File]::Exists($ram) -and [IO.File]::Exists($dados)) 'Descarte incorreto.'
     $teste = [ordered]@{ Rodada = $avd }
+    $vazia = [IO.Directory]::CreateDirectory((Join-Path $local 'vazia'))
+    $total = Measure-SSDTrackArea $vazia.FullName
+    Confirmar ($null -ne $total -and $total -eq 0 -and !$script:falhaArea) 'Pasta vazia não é leitura parcial.'
+    $interrompido = Measure-SSDTrackArea $avd 0
+    Confirmar ($null -eq $interrompido -and $script:falhaArea -like 'Tempo esgotado*') 'Tempo esgotado não deve produzir um total.'
     $inicial = Get-SSDTrackState $null $agora 50GB 0 $teste
+    Confirmar ($inicial.MedicaoAreas.Areas[0].BytesLogicos -gt 0 -and
+        $null -ne $inicial.MedicaoAreas.Areas[0].DuracaoMs) 'Leitura retomada sem total ou duração.'
     $apos = Get-SSDTrackState $inicial $agora.AddMinutes(5) 53GB 0 $teste -Atualizar
     Confirmar ($apos.MedicaoAreas.LivreBytes -eq 53GB) 'Base anterior ao descarte.'
     $queda = Get-SSDTrackState $apos $agora.AddMinutes(10) 50GB 3GB $teste

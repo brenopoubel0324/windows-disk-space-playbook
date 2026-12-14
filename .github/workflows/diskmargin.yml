@@ -7,6 +7,9 @@ on:
       - '.github/workflows/diskmargin.yml'
       - 'scripts/Compartilhado.ps1'
       - 'scripts/Gerenciar-Espaco-SSD.ps1'
+      - 'scripts/Executar-TesteGradle.ps1'
+      - 'tests/Testar-Monitor.ps1'
+      - 'tests/Testar-Playbook.ps1'
       - 'scripts/Verificar-Espaco.ps1'
   pull_request:
     branches: [main]
@@ -47,6 +50,12 @@ jobs:
       - run: dotnet test diskmargin/Tests -c Release --no-build
       - run: ./diskmargin/Test-Contracts.ps1
       - run: ./diskmargin/Bench/Test-Statistics.ps1
+      - name: Conferir medição e limpeza em pastas sintéticas
+        run: |
+          foreach ($test in 'Testar-Monitor', 'Testar-Playbook') {
+            powershell.exe -NoProfile -NonInteractive -File ".\tests\$test.ps1"
+            if ($LASTEXITCODE) { throw "Falha em $test ($LASTEXITCODE)" }
+          }
       - run: dotnet publish diskmargin/App -c Release --no-restore -o diskmargin/artifacts/win-x64
       - name: Conferir proteção, três abas e integração com PowerShell
         timeout-minutes: 3

@@ -7,6 +7,7 @@ public record DiskPlan(string Volume, [property: JsonRequired] long LivreBytes, 
     long NecessarioBytes, bool? Liberado)
 {
     public const long GiB = 1L << 30;
+    [JsonIgnore] public long Balance => LivreBytes - NecessarioBytes;
     public static bool IsRoot(string? path) => path is { Length: 3 } && char.IsAsciiLetter(path[0])
         && path[1] == ':' && path[2] == '\\';
 
@@ -45,7 +46,11 @@ public record Scan(string Volume, string[] Avds, string[] FalhasBusca, decimal? 
     {
         var scan = JsonSerializer.Deserialize<Scan>(json);
         if (scan is not { Avds: not null, FalhasBusca: not null, Arquivos: not null, CandidatosGiB: >= 0 }
-            || !DiskPlan.IsRoot(scan.Volume) || scan.Arquivos.Any(f => f is not { GiB: >= 0 }))
+            || !DiskPlan.IsRoot(scan.Volume) || scan.Avds.Any(string.IsNullOrWhiteSpace)
+            || scan.Arquivos.Length > scan.Avds.Length
+            || (scan.Arquivos.Length == 0 && scan.CandidatosGiB > 0)
+            || scan.Arquivos.Any(f => f is not { GiB: >= 0 } ||
+                string.IsNullOrWhiteSpace(f.Laboratorio) || string.IsNullOrWhiteSpace(f.Avd)))
             throw new InvalidDataException("Resposta incompleta da busca de candidatos.");
         return scan;
     }

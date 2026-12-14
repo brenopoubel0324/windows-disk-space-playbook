@@ -12,6 +12,22 @@ A compilação de teste não possui assinatura digital. Respeite a política de 
 
 ## Interpretar os dados
 
+Na candidata 0.1.5, **Diagnóstico** separa a queda recente da última comparação
+por área. Confira os dois horários antes de investigar uma pasta. O monitor
+compara crescimentos lógicos de pelo menos 128 MiB e exclui as bancadas Git
+desse cálculo porque a leitura é feita em lotes. Falhas da medição mais recente
+aparecem com sua própria data. Quando a origem for indeterminada, confira os
+[bytes alocados](../README.md#medir-antes-e-depois-da-limpeza).
+
+Uma estimativa de 0,00 GiB pode incluir arredondamento. Use **Consultar
+laboratórios autorizados** para distinguir busca incompleta, nenhum emulador
+localizado e nenhum candidato nos emuladores consultados. Uma busca adiada
+ou vencida não comprova o espaço recuperável.
+
+**Simular build** mostra primeiro o volume com menor folga após descontar margem
+e pico. Margem exata significa que não sobra espaço além da reserva desejada.
+Um déficit em qualquer volume impede a rodada, mesmo com sobra nos demais.
+
 A candidata 0.1.4 cria **Simular build** e **Diagnóstico** no primeiro acesso a cada aba. Voltar à simulação preserva as pastas e os valores digitados. O diagnóstico acompanha o registro mais recente, mesmo se você atualizar o painel em outra aba.
 
 Desde a versão 0.1.3, o painel começa a ler os volumes e o registro enquanto prepara a janela. A renderização por software vale só para o DiskMargin. Na bancada Windows com Intel Iris Xe, ela reduziu o uso de memória, mas a janela demorou um pouco mais para responder. O resultado pode variar com a máquina e a carga.

@@ -44,7 +44,8 @@ public record PointDay(DateOnly Date, DayEntry? Reading);
 public record DayEntry(string Area, string Dia, long? Ultimo, DateTimeOffset? HorarioUtc);
 public record Measurement(DateTimeOffset? HorarioUtc, AreaEntry?[]? Areas);
 public record AreaEntry(string Area, long? BytesLogicos, string? Motivo, long? UltimoValido, DateTimeOffset? UltimoValidoUtc);
-public record Drop(DateTimeOffset? HorarioUtc, decimal? QuedaLivreGiB, Growth?[]? Areas, string[]? AreasSemComparacao);
+public record Drop(DateTimeOffset? HorarioUtc, decimal? QuedaLivreGiB, Growth?[]? Areas, string[]? AreasSemComparacao,
+    DateTimeOffset? ReferenciaUtc = null);
 public record Growth(string Area, decimal? AumentoLogicoGiB);
 public record Cleanup(DateTimeOffset? HorarioUtc, long? VariacaoLivreBytes);
 public record TrimStatus(string? Situacao, DateTimeOffset? ConsultaUtc, DateTimeOffset? UltimoSucessoUtc,

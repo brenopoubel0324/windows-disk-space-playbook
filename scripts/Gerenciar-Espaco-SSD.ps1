@@ -268,39 +268,68 @@ function Update-Historico($Estado, [datetime]$Agora, [long]$Livre, $Areas) {
     @($antigos.Values) + @($linhas.Values) | Sort-Object Dia, Area
 }
 
-function Measure-SSDTrackArea([string]$Caminho) {
+function Initialize-LeitorSSD {
+    if ('DiskMargin.Leitura' -as [type]) { return }
+    # Enumerar metadados no CLR evita o custo de um pipeline por entrada.
+    # Não abrir conteúdo, hidratar arquivos offline ou seguir links.
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
+namespace DiskMargin {
+    public sealed class Leitura {
+        public long Bytes;
+        public int Falhas;
+        public bool Expirou;
+        public static Leitura Medir(string raiz, int limiteMs) {
+            var resultado = new Leitura();
+            var tempo = Stopwatch.StartNew();
+            var fila = new Stack<DirectoryInfo>();
+            fila.Push(new DirectoryInfo(raiz));
+            var ignorar = FileAttributes.ReparsePoint | FileAttributes.Offline;
+            while (fila.Count != 0) {
+                if (tempo.ElapsedMilliseconds >= limiteMs) { resultado.Expirou = true; break; }
+                var pasta = fila.Pop();
+                try {
+                    pasta.Refresh();
+                    if (!pasta.Exists || (pasta.Attributes & ignorar) != 0) { resultado.Falhas++; continue; }
+                    foreach (var item in pasta.EnumerateFileSystemInfos()) {
+                        if (tempo.ElapsedMilliseconds >= limiteMs) { resultado.Expirou = true; return resultado; }
+                        if ((item.Attributes & ignorar) != 0) continue;
+                        var sub = item as DirectoryInfo;
+                        if (sub != null) fila.Push(sub);
+                        else resultado.Bytes = checked(resultado.Bytes + ((FileInfo)item).Length);
+                    }
+                } catch (UnauthorizedAccessException) { resultado.Falhas++; }
+                  catch (IOException) { resultado.Falhas++; }
+            }
+            return resultado;
+        }
+    }
+}
+'@
+}
+
+function Measure-SSDTrackArea([string]$Caminho, [int]$LimiteMs = 6500) {
     $script:falhaArea = 'Ausente ou redirecionada'
     $root = Get-DirectorySemRedirecionamento $Caminho
     if ($null -eq $root -or $root.Root.Name -ne $volume.Name) { return $null }
 
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
-    $stack.Push($root)
-    $bytes = [long]0
     try {
-        while ($stack.Count -gt 0) {
-            foreach ($item in $stack.Pop().EnumerateFileSystemInfos()) {
-                if ($timer.ElapsedMilliseconds -ge 6500) { $script:falhaArea = 'Tempo esgotado'; return $null }
-                if ($item.Attributes -band $atributosIgnorados) { continue }
-                if ($item -is [IO.DirectoryInfo]) {
-                    $stack.Push($item)
-                } elseif ($item -is [IO.FileInfo]) {
-                    $bytes += $item.Length
-                }
-            }
+        Initialize-LeitorSSD
+        $leitura = [DiskMargin.Leitura]::Medir($root.FullName, $LimiteMs)
+        if ($leitura.Expirou -or $leitura.Falhas) {
+            $motivo = if ($leitura.Expirou) { 'Tempo esgotado' } else { "Pastas sem leitura: $($leitura.Falhas)" }
+            $script:falhaArea = "$motivo. Parcial: $(ConvertTo-GiB $leitura.Bytes) GiB"
+            return $null
         }
-    } catch [UnauthorizedAccessException] {
-        $script:falhaArea = 'Acesso negado'
-        return $null
-    } catch [IO.PathTooLongException] {
-        $script:falhaArea = 'Caminho longo'
-        return $null
-    } catch [IO.IOException] {
-        $script:falhaArea = 'Falha de leitura'
+    } catch {
+        $script:falhaArea = "Leitor indisponível ($($_.Exception.GetType().Name))"
         return $null
     }
     $script:falhaArea = $null
-    return $bytes
+    return $leitura.Bytes
 }
 
 function Measure-LoteGit([string]$Caminho, $Anterior, [datetime]$Agora) {
@@ -335,10 +364,11 @@ function Measure-LoteGit([string]$Caminho, $Anterior, [datetime]$Agora) {
         }}, @{Expression={$_}})
         $timer = [Diagnostics.Stopwatch]::StartNew()
         foreach ($nome in ($ordem | Select-Object -First 6)) {
-            if ($timer.ElapsedMilliseconds -ge 6500) { break }
+            $restante = 20000 - $timer.ElapsedMilliseconds
+            if ($restante -lt 500) { break }
             $antigo = $itens[$nome]
             if ($antigo -and ([datetime]$antigo.HorarioUtc).ToUniversalTime() -gt $Agora.AddMinutes(-12)) { break }
-            $bytes = Measure-SSDTrackArea $pendentes[$nome]
+            $bytes = Measure-SSDTrackArea $pendentes[$nome] ([math]::Min(15000, [int]$restante))
             $itens[$nome] = [pscustomobject]@{
                 Nome = $nome; HorarioUtc = $Agora.ToString('o')
                 BytesLogicos = $bytes; Motivo = $script:falhaArea
@@ -379,19 +409,23 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
     if ($Atualizar -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
         $medidas = @(foreach ($nome in $Pastas.Keys) {
             $base = $anterior.Areas | Where-Object Area -eq $nome | Select-Object -First 1
-            if ($orcamento.Elapsed.TotalSeconds -gt 60) {
+            $restante = 75000 - $orcamento.ElapsedMilliseconds
+            $inicioArea = $orcamento.ElapsedMilliseconds
+            if ($restante -le 0) {
                 $bytes = $null
                 $script:falhaArea = 'Limite global da medição'
             } elseif ($nome -eq 'BancadasGit' -and $LoteGit) {
                 $bytes = $LoteGit.BytesLogicos
                 $script:falhaArea = $LoteGit.Motivo
             } else {
-                $bytes = Measure-SSDTrackArea $Pastas[$nome]
+                $limite = switch ($nome) { 'TempUsuario' { 20000 } 'TestesGradle' { 42000 } default { 6500 } }
+                $bytes = Measure-SSDTrackArea $Pastas[$nome] ([math]::Min($limite, [int]$restante))
             }
             $valido = if ($null -ne $bytes) { $bytes } else { $base.UltimoValido }
             $hora = if ($null -ne $bytes) { $Agora.ToString('o') } else { $base.UltimoValidoUtc }
             [pscustomobject]@{
                 Area = $nome; BytesLogicos = $bytes; Motivo = $script:falhaArea
+                DuracaoMs = $orcamento.ElapsedMilliseconds - $inicioArea
                 UltimoValido = $valido; UltimoValidoUtc = $hora
             }
         })

@@ -28,6 +28,11 @@ $registros = @{
     'app-a\generated\matrix.xml' = '<suite/>'
     'app-a\intermediates\debug.apk' = 'APK sintetico'
     'app-a\intermediates\Demo.class' = 'bytecode sintetico'
+    'app-a\intermediates\compile_app_classes_jar\debug\bundleDebugClassesToCompileJar\classes.jar' = 'compilado'
+    'app-a\test-tmp\robolectric-nativeruntime123\.obsolete' = ''
+    'app-a\test-tmp\robolectric-nativeruntime123\fonts\Demo.ttc' = 'fonte temporaria'
+    'app-a\test-tmp\robolectric-nativeruntime123\resultado.xml' = 'relatorio'
+    'app-a\test-tmp\robolectric-nativeruntime456\fonts\Demo.ttc' = 'ainda em uso'
     'app-a\qa\captura.bin' = 'saida desconhecida'
 }
 foreach ($entrada in $registros.GetEnumerator()) {
@@ -103,10 +108,16 @@ exit 0
         $execucao = @(Get-ChildItem -LiteralPath (Join-Path $dados 'Testes-Gradle') -Directory)[0].FullName
         $r = Get-Content -LiteralPath (Join-Path $execucao 'Execucao.json') -Raw | ConvertFrom-Json
         foreach ($preservado in 'qa\resumo.json', 'intermediates\metricas.csv', 'generated\matrix.xml',
-                'intermediates\debug.apk', 'qa\captura.bin') {
+                'intermediates\debug.apk', 'qa\captura.bin', 'test-tmp\robolectric-nativeruntime123\resultado.xml',
+                'test-tmp\robolectric-nativeruntime456\fonts\Demo.ttc') {
             Confirmar (Test-Path -LiteralPath (Join-Path $execucao "builds\app-a\$preservado")) "Perdeu $preservado."
         }
         $bytecode = Join-Path $execucao 'builds\app-a\intermediates\Demo.class'
+        foreach ($relativo in 'test-tmp\robolectric-nativeruntime123\fonts\Demo.ttc',
+                'intermediates\compile_app_classes_jar\debug\bundleDebugClassesToCompileJar\classes.jar') {
+            $arquivo = Join-Path $execucao "builds\app-a\$relativo"
+            Confirmar ((Test-Path -LiteralPath $arquivo) -eq $caso.Mantem) "Retenção incorreta de $relativo."
+        }
         Confirmar ((Test-Path -LiteralPath $bytecode) -eq $caso.Mantem) "Descarte incorreto no caso $($caso.Modo)."
         if ($caso.Mantem) {
             Confirmar ($r.Gradle -eq 0 -and $r.Limpeza.ItensPendentes -eq 1) 'A pendência deve ficar separada da saída Gradle.'
