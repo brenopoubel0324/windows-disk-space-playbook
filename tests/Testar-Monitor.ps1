@@ -128,6 +128,11 @@ try {
     Confirmar ($lote.Itens.Count -eq 8 -and $lote.BytesLogicos -eq 16) 'Lote incompleto.'
     $lote = Measure-LoteGit $git $lote $agora.AddHours(1)
     Confirmar ($null -eq $lote.BytesLogicos -and $lote.Motivo) 'Medição velha tratada como válida.'
+    foreach ($n in 9..25) { [void][IO.Directory]::CreateDirectory((Join-Path $git "repo-$n")) }
+    $lote = Measure-LoteGit $git $lote $agora.AddHours(2)
+    Confirmar ($null -eq $lote.BytesLogicos) 'Total antes de renovar as 25 bancadas.'
+    $lote = Measure-LoteGit $git $lote $agora.AddMinutes(125)
+    Confirmar ($lote.Itens.Count -eq 25 -and $lote.BytesLogicos -eq 16) 'Recuperação de 25 bancadas após pausa.'
     $leitura = [pscustomobject]@{ Atrasada=$true; Volume='C:' }
     $aviso = Get-AvisoReTrim $leitura $null $agora
     $igual = Get-AvisoReTrim $leitura $aviso $agora.AddHours(1)
@@ -144,6 +149,54 @@ try {
     Confirmar ($hist.Count -eq 16 -and @($hist | Where-Object Variacao7Dias -eq -7).Count -gt 0) 'Retenção e semana.'
     $hist = @(Update-Historico $estado $agora.AddDays(9) 52GB $parcial.Novas)
     Confirmar (@($hist | Where-Object Pico -eq 52GB).Count -eq 1) 'Pico diário.'
+    $rodadas = Join-Path $local 'Testes-Gradle'
+    $rodada = [IO.Directory]::CreateDirectory((Join-Path $rodadas ([guid]::NewGuid().ToString('N'))))
+    $registro = Join-Path $rodada.FullName 'Execucao.json'
+    $fixture = @{ Pasta=$rodada.FullName; Fim=$agora.ToString('o'); Limpeza=@{ ArquivosRemovidos=3; VariacaoLivreBytes=-12 } }
+    Save-Registro $registro $fixture
+    $evento = Read-LimpezasGradle $rodadas
+    Confirmar ($evento.ArquivosRemovidos -eq 3 -and $evento.VariacaoLivreBytes -eq -12 -and $null -eq $evento.BytesLogicosRemovidos) 'Resumo Gradle incorreto.'
+    $fixture.Limpeza = @{ Falha='dado privado'; ItensPendentes=1 }
+    Save-Registro $registro $fixture
+    $evento = Read-LimpezasGradle $rodadas
+    Confirmar ($evento.Situacao -like 'Bloqueada*' -and ($evento | ConvertTo-Json) -notmatch 'privado') 'Falha Gradle omitida ou exposta.'
+    # Integração do monitor e do executor numa rodada antiga sintética.
+    $antigo = $agora.AddHours(-3)
+    $pastaScripts = $scripts
+    $arquivoEstado = Join-Path $local 'Estado.json'
+    $limiteLimpeza = [long]::MaxValue
+    $limiteCritico = 30GB
+    $idadeMinimaRam = [timespan]::FromHours(1)
+    $LimparQuickBoot = $false
+    function Send-Aviso { }
+    function Find-Avd { }
+    function Measure-LoteGit { }
+    function Get-SSDTrackState { [pscustomobject]@{ Novas=@(); MedicaoAreas=$null } }
+    foreach ($nome in 'cache-projeto','builds\app\intermediates','evidencias') { [void]$rodada.CreateSubdirectory($nome) }
+    $alvo = Join-Path $rodada.FullName 'builds\app\intermediates\demo.class'
+    [IO.File]::WriteAllText($alvo,'teste')
+    [IO.File]::SetCreationTimeUtc($alvo,$antigo)
+    [IO.File]::SetLastWriteTimeUtc($alvo,$antigo)
+    $log = Join-Path $rodada.FullName 'Gradle.log'
+    [IO.File]::WriteAllText($log,'teste')
+    Save-Registro $registro @{ Pasta=$rodada.FullName; Inicio=$antigo.ToString('o'); Fim=$antigo.AddMinutes(1).ToString('o');
+        Gradle=0; Limpeza=@{ ArquivosRemovidos=0; ItensPendentes=0 }; Evidencias=@((Read-Evidencia $log 'Gradle.log')) }
+    $executor = Join-Path $scripts 'Executar-TesteGradle.ps1'
+    $negado = $false
+    try { & $executor -Dados $local -RodadaRevisada $rodada.Name -Sha256Registro ('0'*64) } catch { $negado = $true }
+    Confirmar $negado 'Hash não aprovado aceito.'
+    & $executor -Dados $local -RodadaRevisada $rodada.Name -Sha256Registro (Read-Evidencia $registro 'Execucao.json').Sha256
+    $pedido = Join-Path $local ("Retomadas-Gradle\" + $rodada.Name + '.json')
+    [IO.File]::SetLastWriteTimeUtc($pedido,$antigo)
+    $config = @{ RetomarGradle='false' }
+    $inativo = Invoke-Verificacao
+    Confirmar (!$inativo.RetomarGradle -and [IO.File]::Exists($alvo)) 'Configuração ambígua habilitou a limpeza.'
+    $config.RetomarGradle = $true
+    $inativo.UltimaAnaliseUtc = $antigo.ToString('o')
+    Save-Estado $inativo
+    $ativo = Invoke-Verificacao
+    Confirmar ($ativo.UltimaRetomadaGradle.ArquivosRemovidos -eq 1 -and ![IO.File]::Exists($alvo)) "Retomada não executada: $($ativo.UltimaRetomadaGradle.Situacao)"
+    Confirmar ((Read-Estado).HistoricoLimpezas.Count -eq 1 -and [IO.File]::Exists($log)) 'Histórico de retomada ou log perdido.'
     'Descoberta, opções, idade, processos, trava, estado, leitura parcial e tendência verificados.'
 } finally {
     $resolvido = Get-CaminhoLocal $local

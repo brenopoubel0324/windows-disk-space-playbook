@@ -4,7 +4,7 @@
 Mede o espaço livre e identifica RAM descartável de emuladores de teste.
 .DESCRIPTION
 Simular e Status são de leitura. Instalar registra a tarefa para a conta atual.
-A limpeza exige -LimparQuickBoot e raízes locais autorizadas. Só alcança ram.img
+A limpeza de emuladores exige -LimparQuickBoot e raízes locais autorizadas. Só alcança ram.img
 com pelo menos uma hora, fora de uso e sem carga nem gravação de snapshots.
 #>
 [CmdletBinding()]
@@ -31,6 +31,7 @@ if ($ambienteRestrito -and $Acao -in @('Instalar', 'Executar', 'Desinstalar')) {
 }
 
 $pastaInstalacao = Join-Path $local 'Gerenciador-Espaco-SSD'
+$pastaScripts = $PSScriptRoot
 $scriptInstalado = Join-Path $pastaInstalacao 'Gerenciar-Espaco-SSD.ps1'
 $arquivoEstado = Join-Path $pastaInstalacao 'Estado.json'
 $atributosIgnorados = [IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Offline
@@ -407,7 +408,12 @@ function Measure-LoteGit([string]$Caminho, $Anterior, [datetime]$Agora) {
             else { [datetime]::MinValue }
         }}, @{Expression={$_}})
         $timer = [Diagnostics.Stopwatch]::StartNew()
-        foreach ($nome in ($ordem | Select-Object -First 6)) {
+        # Após uma pausa longa, recuperar em até dois disparos se couber no orçamento.
+        $vencidas = @($ordem | Where-Object { !$itens[$_] -or
+            ([datetime]$itens[$_].HorarioUtc).ToUniversalTime() -lt $Agora.AddMinutes(-35) }).Count
+        $limite = [math]::Max(6, [int][math]::Ceiling($ordem.Count / 5.0))
+        if ($vencidas) { $limite = [math]::Max($limite, [int][math]::Ceiling($ordem.Count / 2.0)) }
+        foreach ($nome in ($ordem | Select-Object -First $limite)) {
             $restante = 20000 - $timer.ElapsedMilliseconds
             if ($restante -lt 500) { break }
             $antigo = $itens[$nome]
@@ -451,7 +457,9 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
     $medidas = @()
     $orcamento = [Diagnostics.Stopwatch]::StartNew()
     $retomarAreas = @($anterior.Areas | Where-Object { $_.Partes -or $_.Motivo -like 'Tempo esgotado*' }).Count -gt 0
-    if ($Atualizar -or $retomarAreas -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
+    $gitAnterior = $anterior.Areas | Where-Object Area -eq 'BancadasGit' | Select-Object -First 1
+    $gitRetomado = $gitAnterior -and $null -eq $gitAnterior.BytesLogicos -and $null -ne $LoteGit.BytesLogicos
+    if ($Atualizar -or $gitRetomado -or $retomarAreas -or $novo -or $registrar -or $referencia -gt $Agora -or $referencia -le $Agora.AddMinutes(-15)) {
         $medidas = @(foreach ($nome in $Pastas.Keys) {
             $base = $anterior.Areas | Where-Object Area -eq $nome | Select-Object -First 1
             $restante = 75000 - $orcamento.ElapsedMilliseconds
@@ -464,6 +472,8 @@ function Get-SSDTrackState($Estado, [datetime]$Agora, [long]$Livre, [long]$Queda
                 $script:falhaArea = 'Limite global da medição'
             } elseif ($nome -eq 'BancadasGit' -and $LoteGit) {
                 $bytes = $LoteGit.BytesLogicos
+                $inicioLote = $LoteGit.InicioUtc
+                $emLote = $null -ne $inicioLote
                 $script:falhaArea = $LoteGit.Motivo
             } else {
                 $limite = switch ($nome) { 'TempUsuario' { 20000 } 'TestesGradle' { 42000 } default { 6500 } }
@@ -559,6 +569,33 @@ function Get-EstadoOtimizacao($Anterior, [datetime]$Agora) {
         }
     }
 }
+function Read-LimpezasGradle([string]$Caminho) {
+    $raiz = Get-DirectorySemRedirecionamento $Caminho
+    if (!$raiz) { return }
+    $recentes = $raiz.EnumerateDirectories() | Where-Object {
+        $_.Name -match '^[a-f0-9]{32}$' -and !($_.Attributes -band $atributosIgnorados)
+    } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 5
+    foreach ($pasta in $recentes) {
+        try {
+            $arquivo = [IO.FileInfo]::new((Join-Path $pasta.FullName 'Execucao.json'))
+            if (!$arquivo.Exists -or $arquivo.Length -gt 1MB -or ($arquivo.Attributes -band $atributosIgnorados)) { throw 'Registro indisponível.' }
+            $r = [IO.File]::ReadAllText($arquivo.FullName) | ConvertFrom-Json
+            if ($r.Pasta -cne $pasta.FullName -or !$r.Fim) { throw 'Registro incompleto.' }
+            $limpeza = $r.Limpeza
+            $situacao = if ($limpeza.Falha) { 'Bloqueada: confira as evidências' }
+                elseif ($limpeza.ItensPendentes) { 'Pendente ao encerrar' }
+                elseif ($limpeza.ArquivosRemovidos -gt 0) { 'Limpeza realizada' }
+                elseif ($null -ne $limpeza.ArquivosRemovidos -and $limpeza.ArquivosRemovidos -eq 0) { 'Nenhum arquivo elegível' }
+                else { 'Registro incompleto' }
+            [pscustomobject]@{ HorarioUtc = ([datetime]$r.Fim).ToUniversalTime().ToString('o'); Origem = 'Fim do build';
+                Situacao = $situacao; ArquivosRemovidos = [Nullable[long]]$limpeza.ArquivosRemovidos;
+                BytesLogicosRemovidos = [Nullable[long]]$limpeza.BytesLogicosRemovidos; VariacaoLivreBytes = [Nullable[long]]$limpeza.VariacaoLivreBytes }
+        } catch {
+            [pscustomobject]@{ HorarioUtc = $pasta.LastWriteTimeUtc.ToString('o'); Origem = 'Gradle'; Situacao = 'Leitura incompleta ou rodada em curso' }
+        }
+    }
+}
+
 function Invoke-Verificacao([switch]$Instalacao) {
     $duracao = [Diagnostics.Stopwatch]::StartNew()
     $agora = [datetime]::UtcNow
@@ -624,6 +661,7 @@ function Invoke-Verificacao([switch]$Instalacao) {
     }
 
     $livre = $volume.AvailableFreeSpace
+    $historico = @($estado.HistoricoLimpezas | Where-Object { $_ })
     if ($remocoes.Count -gt 0) {
         $restantes = @(Find-RamQuickBoot $antesDe $avds)
         $estimativa = ConvertTo-GiB (($restantes | Measure-Object -Property Bytes -Sum).Sum)
@@ -633,11 +671,33 @@ function Invoke-Verificacao([switch]$Instalacao) {
             VariacaoLivreGiB = ConvertTo-GiB ($livre - $antes)
             Arquivos = $remocoes
         }
+        $historico += [pscustomobject]@{ HorarioUtc = $agora.ToString('o'); Origem = 'Quick Boot';
+            Situacao = 'Limpeza realizada'; ArquivosRemovidos = $remocoes.Count; VariacaoLivreBytes = $livre - $antes }
+    }
+    $gradleAtivo = $config.RetomarGradle -is [bool] -and $config.RetomarGradle
+    $gradle = $estado.UltimaRetomadaGradle
+    $mudouGradle = $false
+    if ($gradleAtivo -and !$Instalacao -and $analise -and $livre -lt $limiteLimpeza) {
+        try {
+            if (!(Get-DirectorySemRedirecionamento $pastaScripts)) { throw 'Pasta redirecionada.' }
+            foreach ($nome in 'Executar-TesteGradle.ps1','Compartilhado.ps1','Retomar-Gradle.ps1') {
+                $helper = Get-Item -LiteralPath (Join-Path $pastaScripts $nome) -Force
+                if ($helper -isnot [IO.FileInfo] -or ($helper.Attributes -band $atributosIgnorados)) { throw 'Executor inválido.' }
+            }
+            $gradle = & (Join-Path $pastaScripts 'Executar-TesteGradle.ps1') -RetomarGradle -Dados $pastaInstalacao
+            if (!$gradle.Situacao) { throw 'Sem resultado.' }
+        } catch {
+            $gradle = [pscustomobject]@{ HorarioUtc = $agora.ToString('o'); Situacao = 'Bloqueada: executor indisponível' }
+        }
+        $gradle | Add-Member -NotePropertyName Origem -NotePropertyValue 'Gradle'
+        $mudouGradle = $gradle.ArquivosRemovidos -gt 0
+        if ($gradle.Situacao -ne 'Sem pedidos elegíveis') { $historico += $gradle }
+        $livre = $volume.AvailableFreeSpace
     }
 
     # Após limpar, a referência deve refletir a nova folga e as pastas já reduzidas.
     $loteGit = Measure-LoteGit $pastas.BancadasGit $estado.LoteGit $agora
-    $rastreamento = Get-SSDTrackState $estado $agora $livre $queda $pastas -Atualizar:($remocoes.Count -gt 0) -LoteGit $loteGit
+    $rastreamento = Get-SSDTrackState $estado $agora $livre $queda $pastas -Atualizar:($remocoes.Count -gt 0 -or $mudouGradle) -LoteGit $loteGit
 
     $avisosBusca = if ($migrar -or $analise -or $rastreamento.Novas.Count) {
         @($script:falhasBusca)
@@ -659,6 +719,10 @@ function Invoke-Verificacao([switch]$Instalacao) {
 
     $otimizacao = Get-EstadoOtimizacao $estado.Otimizacao $agora
     $avisoSSD = Get-AvisoReTrim $otimizacao $estado.AvisoReTrim $agora
+    $recentes = $estado.LimpezasGradle
+    if ($rastreamento.Novas.Count) {
+        try { $recentes = @(Read-LimpezasGradle $pastas.TestesGradle) } catch { $recentes = $null }
+    }
     $resultado = [pscustomobject]@{
         HorarioUtc = $agora.ToString('o')
         Volume = $volume.Name
@@ -674,6 +738,10 @@ function Invoke-Verificacao([switch]$Instalacao) {
         QuedaEmAte30MinGiB = ConvertTo-GiB $queda
         Situacao = $alerta
         LimpezaAtiva = [bool]$LimparQuickBoot
+        RetomarGradle = $gradleAtivo
+        UltimaRetomadaGradle = $gradle
+        HistoricoLimpezas = @($historico | Select-Object -Last 20)
+        LimpezasGradle = $recentes
         Adiamento = $adiamento
         CandidatosGiB = $estimativa
         UltimaAnaliseUtc = $ultimaAnalise
@@ -711,6 +779,13 @@ function Install-Tarefa([string]$Origem) {
     }
     if ((Get-Item -LiteralPath $scriptInstalado -Force -ErrorAction SilentlyContinue).Attributes -band $atributosIgnorados) {
         throw 'O arquivo de destino da tarefa está redirecionado.'
+    }
+    if ($config.RetomarGradle -is [bool] -and $config.RetomarGradle -and $Origem -ne $scriptInstalado) {
+        foreach ($nome in 'Compartilhado.ps1','Executar-TesteGradle.ps1','Retomar-Gradle.ps1','Saidas-Isoladas.gradle') {
+            $destino = Join-Path $pastaInstalacao $nome
+            if (Test-Path -LiteralPath $destino) { throw "Confira o arquivo já instalado: $nome" }
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $nome) -Destination $destino
+        }
     }
     if ($config.OtimizarSSD -eq $true -and $Origem -ne $scriptInstalado) {
         $destino = Join-Path $pastaInstalacao 'Otimizar-Unidade.ps1'

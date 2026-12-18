@@ -54,6 +54,12 @@ internal static class Program
     {
         var sample = SampleData.Read();
         var time = SampleData.Now;
+        var retry = new CleanupEvent(time, "Gradle", "Bloqueada: evidência ausente ou alterada", null, null, null);
+        sample = sample with { State = sample.State! with
+        {
+            RetomarGradle = true, UltimaRetomadaGradle = retry, HistoricoLimpezas = [retry],
+            LimpezasGradle = [new(time.AddHours(-2), "Fim do build", "Limpeza realizada", 12, DiskPlan.GiB, -DiskPlan.GiB)]
+        } };
         Disk[] disks = [new(@"C:\", sample.State!.LivreBytes, 256 * DiskPlan.GiB), new(@"D:\", null, null)];
         window.ShowSnapshot(new(null, "Sem registro"), disks, time);
         if (window.Chart.Children.Count != 0 || window.MonitorStamp.Text != "Sem registro")
@@ -89,11 +95,13 @@ internal static class Program
         build.Folders.Items.Add(@"C:\Exemplo");
         window.Tabs.SelectedIndex = 2;
         if (window.DetailsTab.Content is not DetailsPane details ||
+            !details.Cleanups.Text.Contains("Bloqueada") || !details.Cleanups.Text.Contains("arquivos removidos: 12") ||
             !details.Trim.Text.Contains("Aguardando confirmação"))
             throw new InvalidDataException("Diagnóstico não recebeu a última leitura.");
         window.Tabs.SelectedIndex = 0;
         window.ShowSnapshot(new(null, "Sem registro"), disks, time);
-        if (details.Trim.Text.Contains("Aguardando confirmação") || details.Correlation.Text.Contains("Testes Gradle"))
+        if (details.Cleanups.Text.Contains("Bloqueada") || details.Trim.Text.Contains("Aguardando confirmação") ||
+            details.Correlation.Text.Contains("Testes Gradle"))
             throw new InvalidDataException("Diagnóstico oculto manteve a leitura anterior.");
         window.ShowSnapshot(sample, disks, time);
         window.Tabs.SelectedIndex = 1;
@@ -103,6 +111,7 @@ internal static class Program
         build.MarginInput.Text = "30";
         window.Tabs.SelectedIndex = 2;
         if (window.DetailsTab.Content != details || !details.Trim.Text.Contains("Aguardando confirmação") ||
+            !details.Cleanups.Text.Contains("saldo livre -1,00 GiB") ||
             !details.Correlation.Text.Contains("Testes Gradle") || !details.Candidates.Text.Contains("inconclusiva"))
             throw new InvalidDataException("Diagnóstico não foi atualizado ao recuperar o registro.");
         for (int i = 0; i < window.Tabs.Items.Count; i++)

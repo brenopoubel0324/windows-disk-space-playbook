@@ -23,6 +23,18 @@ $ErrorActionPreference = 'Stop'
 $builds = $env:BRENO_ANDROID_SAIDAS_GRADLE
 $evidencias = $env:BRENO_ANDROID_EVIDENCIAS
 $registros = @{
+    'app-a\intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libdemo.so' = 'amostra'
+    'app-a\intermediates\incremental\debug\mergeDebugResources\merger.xml' = 'amostra'
+    'app-a\intermediates\merged_res\debug\mergeDebugResources\values_values.arsc.flat' = 'amostra'
+    'app-a\intermediates\linked_resources_binary_format\debug\processDebugResources\linked-resources-binary-format-debug.ap_' = 'amostra'
+    'app-a\kotlin\compileDebugKotlin\cacheable\caches-jvm\lookups\lookups.tab.keystream' = 'amostra'
+    'app-a\kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin' = 'amostra'
+    'app-a\intermediates\cxx\Debug\xyz1\obj\x86_64\libdemo.so' = 'amostra'
+    'app-a\intermediates\cxx\Debug\xyz1\obj\x86_64\libother.so' = 'diferente'
+    'app-a\intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libother.so' = 'amostra'
+    'app-a\intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libmissing.so' = 'amostra'
+    'app-a\intermediates\incremental\debug\mergeDebugResources\report.xml' = 'amostra'
+    'app-a\qa\lookups.tab' = 'amostra'
     'app-a\qa\resumo.json' = '{"suite":"exemplo"}'
     'app-a\intermediates\metricas.csv' = 'tempo,1'
     'app-a\generated\matrix.xml' = '<suite/>'
@@ -43,6 +55,9 @@ foreach ($entrada in $registros.GetEnumerator()) {
 [IO.File]::WriteAllText($env:SSD_PLAYBOOK_FIXTURE_MARCADOR, 'executou')
 if ($env:SSD_PLAYBOOK_FIXTURE_MODO -ne 'sem-evidencia') {
     [IO.File]::WriteAllText((Join-Path $evidencias 'relatorio.json'), '{"fixture":true}')
+}
+if ($env:SSD_PLAYBOOK_FIXTURE_MODO -eq 'ocupado') {
+    [IO.File]::SetAttributes((Join-Path $builds 'app-a\intermediates\Demo.class'), 'ReadOnly')
 }
 Write-Output 'Resultado sintetico'
 if ($env:SSD_PLAYBOOK_FIXTURE_MODO -eq 'falha') { exit 17 }
@@ -93,6 +108,7 @@ exit 0
     foreach ($caso in @(
         @{ Modo = 'sucesso'; Codigo = 0; Mantem = $false },
         @{ Modo = 'falha'; Codigo = 17; Mantem = $false },
+        @{ Modo = 'ocupado'; Codigo = 2; Mantem = $false },
         @{ Modo = 'sem-evidencia'; Codigo = 2; Mantem = $true }
     )) {
         $env:SSD_PLAYBOOK_FIXTURE_MODO = $caso.Modo
@@ -107,19 +123,61 @@ exit 0
         Confirmar ($rc -eq $caso.Codigo) "Código divergente no caso $($caso.Modo): $rc."
         $execucao = @(Get-ChildItem -LiteralPath (Join-Path $dados 'Testes-Gradle') -Directory)[0].FullName
         $r = Get-Content -LiteralPath (Join-Path $execucao 'Execucao.json') -Raw | ConvertFrom-Json
-        foreach ($preservado in 'qa\resumo.json', 'intermediates\metricas.csv', 'generated\matrix.xml',
+        foreach ($preservado in 'intermediates\cxx\Debug\xyz1\obj\x86_64\libdemo.so',
+                'intermediates\cxx\Debug\xyz1\obj\x86_64\libother.so',
+                'intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libother.so',
+                'intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libmissing.so',
+                'intermediates\incremental\debug\mergeDebugResources\report.xml',
+                'qa\lookups.tab',
+                'qa\resumo.json', 'intermediates\metricas.csv', 'generated\matrix.xml',
                 'intermediates\debug.apk', 'qa\captura.bin', 'test-tmp\robolectric-nativeruntime123\resultado.xml',
                 'test-tmp\robolectric-nativeruntime456\fonts\Demo.ttc') {
             Confirmar (Test-Path -LiteralPath (Join-Path $execucao "builds\app-a\$preservado")) "Perdeu $preservado."
         }
         $bytecode = Join-Path $execucao 'builds\app-a\intermediates\Demo.class'
-        foreach ($relativo in 'test-tmp\robolectric-nativeruntime123\fonts\Demo.ttc',
+        foreach ($relativo in 'intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\x86_64\libdemo.so',
+                'intermediates\incremental\debug\mergeDebugResources\merger.xml',
+                'intermediates\merged_res\debug\mergeDebugResources\values_values.arsc.flat',
+                'intermediates\linked_resources_binary_format\debug\processDebugResources\linked-resources-binary-format-debug.ap_',
+                'kotlin\compileDebugKotlin\cacheable\caches-jvm\lookups\lookups.tab.keystream',
+                'kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin',
+                'test-tmp\robolectric-nativeruntime123\fonts\Demo.ttc',
                 'intermediates\compile_app_classes_jar\debug\bundleDebugClassesToCompileJar\classes.jar') {
             $arquivo = Join-Path $execucao "builds\app-a\$relativo"
             Confirmar ((Test-Path -LiteralPath $arquivo) -eq $caso.Mantem) "Retenção incorreta de $relativo."
         }
+        if ($caso.Modo -eq 'ocupado') {
+            [IO.File]::SetAttributes($bytecode, 'Normal')
+            $pedido = Join-Path $dados ('Retomadas-Gradle\' + (Split-Path $execucao -Leaf) + '.json')
+            Confirmar (Test-Path -LiteralPath $pedido) 'Retomada não agendada.'
+            $evento = & $executor -RetomarGradle -Dados $dados
+            Confirmar ($evento.Situacao -eq 'Sem pedidos elegíveis') 'Retomada precoce.'
+            $antigo = [datetime]::UtcNow.AddHours(-3)
+            $r.Inicio = $antigo.ToString('o')
+            $r.Fim = $antigo.AddMinutes(2).ToString('o')
+            [IO.File]::SetCreationTimeUtc($bytecode, $antigo)
+            [IO.File]::SetLastWriteTimeUtc($bytecode, $antigo)
+            $registro = Join-Path $execucao 'Execucao.json'
+            Save-Registro $registro $r
+            [IO.File]::SetLastWriteTimeUtc($pedido, $antigo)
+            $evento = & $executor -RetomarGradle -Dados $dados
+            Confirmar ($evento.Situacao -like 'Bloqueada: registro*' -and [IO.File]::Exists($bytecode)) 'Registro alterado aceito.'
+            Save-Registro $pedido (Read-Evidencia $registro 'Execucao.json')
+            $relatorio = Join-Path $execucao 'evidencias\relatorio.json'
+            $original = [IO.File]::ReadAllBytes($relatorio)
+            [IO.File]::WriteAllText($relatorio,'alterado')
+            [IO.File]::SetLastWriteTimeUtc($pedido, $antigo)
+            $evento = & $executor -RetomarGradle -Dados $dados
+            Confirmar ($evento.Situacao -like 'Bloqueada: evidência*' -and [IO.File]::Exists($bytecode)) 'Evidência alterada aceita.'
+            [IO.File]::WriteAllBytes($relatorio,$original)
+            [IO.File]::SetLastWriteTimeUtc($pedido, $antigo)
+            $evento = & $executor -RetomarGradle -Dados $dados
+            Confirmar ($evento.ArquivosRemovidos -eq 1 -and [IO.File]::Exists("$pedido.concluido")) "Retomada falhou: $($evento.Situacao)"
+            Confirmar ([IO.File]::Exists((Join-Path $execucao 'builds\app-a\intermediates\debug.apk'))) 'APK descartado na retomada.'
+        }
         Confirmar ((Test-Path -LiteralPath $bytecode) -eq $caso.Mantem) "Descarte incorreto no caso $($caso.Modo)."
         if ($caso.Mantem) {
+            Confirmar (!(Test-Path (Join-Path $dados 'Retomadas-Gradle'))) 'Pedido sem evidência.'
             Confirmar ($r.Gradle -eq 0 -and $r.Limpeza.ItensPendentes -eq 1) 'A pendência deve ficar separada da saída Gradle.'
         } else {
             $prova = @($r.Evidencias | Where-Object Arquivo -eq 'evidencias\relatorio.json')

@@ -11,6 +11,12 @@
    </Border>
    <Border Style="{StaticResource Card}" Margin="0,14,0,0">
     <StackPanel>
+     <TextBlock Text="Limpezas do monitor" Style="{StaticResource Heading}"/>
+     <TextBlock x:Name="Cleanups" TextWrapping="Wrap" Margin="0,9,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+    <StackPanel>
      <TextBlock Text="Quick Boot dos emuladores" Style="{StaticResource Heading}"/>
      <TextBlock x:Name="Candidates" TextWrapping="Wrap" Margin="0,9,0,5"/>
      <TextBlock Style="{StaticResource Note}" Text="Estimativa lógica dos arquivos ram.img. Para medir a alocação, compare a coluna Alocado no WizTree ou use o Sysinternals DU antes e depois da limpeza."/>

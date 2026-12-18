@@ -117,6 +117,27 @@ public static class Display
         return string.Join("\n", lines);
     }
 
+    public static string CleanupReport(MonitorState? state, DateTimeOffset now)
+    {
+        if (state == null) return "Sem registro do monitor.";
+        static string Mode(bool? active) => active switch { true => "ativa", false => "desativada", _ => "sem informação" };
+        var lines = new List<string> { $"Registro {Age(state.HorarioUtc, now)} · Quick Boot: limpeza {Mode(state.LimpezaAtiva)} · Gradle: retomada {Mode(state.RetomarGradle)}" };
+        if (state.UltimaRetomadaGradle is { } last && last.HorarioUtc <= now)
+            lines.Add($"Última verificação Gradle em {Time(last.HorarioUtc)} · {last.Situacao ?? "sem resultado"}");
+        var events = (state.HistoricoLimpezas ?? []).Concat(state.LimpezasGradle ?? []).OfType<CleanupEvent>()
+            .Where(e => e.HorarioUtc <= now).OrderByDescending(e => e.HorarioUtc).Take(5).ToArray();
+        foreach (var e in events)
+        {
+            var line = $"{Time(e.HorarioUtc)} · {e.Origem} · {e.Situacao ?? "sem resultado"}";
+            if (e.ArquivosRemovidos is >= 0) line += $" · arquivos removidos: {e.ArquivosRemovidos}";
+            if (e.BytesLogicosRemovidos is >= 0) line += $" · {Bytes(e.BytesLogicosRemovidos)} lógicos";
+            if (e.VariacaoLivreBytes is long delta) line += $" · saldo livre {Delta(delta)}";
+            lines.Add(line);
+        }
+        lines.Add(events.Length == 0 ? "Sem histórico de tentativas disponível." : "O saldo do volume inclui outras atividades. O tamanho lógico não mede o ganho duradouro.");
+        return string.Join("\n", lines);
+    }
+
     public static string CandidateReport(MonitorState? state, DateTimeOffset now)
     {
         if (state == null) return "Sem registro. Consulte os laboratórios para verificar.";

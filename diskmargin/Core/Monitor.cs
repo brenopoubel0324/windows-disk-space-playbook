@@ -9,7 +9,9 @@ public record MonitorState(
     string? Situacao, decimal? QuedaEmAte30MinGiB, DayEntry?[]? HistoricoDiario,
     Measurement? MedicaoAreas, Drop? UltimaQuedaPorArea, string[]? FalhasBusca,
     decimal? CandidatosGiB, DateTimeOffset? UltimaAnaliseUtc, string? Adiamento,
-    Cleanup? UltimaLimpeza, TrimStatus? Otimizacao)
+    Cleanup? UltimaLimpeza, TrimStatus? Otimizacao, bool? RetomarGradle = null,
+    CleanupEvent? UltimaRetomadaGradle = null, CleanupEvent?[]? HistoricoLimpezas = null,
+    bool? LimpezaAtiva = null, CleanupEvent?[]? LimpezasGradle = null)
 {
     public const string Free = "LivreBytes";
     public IEnumerable<AreaEntry> Areas => (MedicaoAreas?.Areas ?? []).OfType<AreaEntry>()
@@ -49,6 +51,8 @@ public record Drop(DateTimeOffset? HorarioUtc, decimal? QuedaLivreGiB, Growth?[]
     DateTimeOffset? ReferenciaUtc = null);
 public record Growth(string Area, decimal? AumentoLogicoGiB);
 public record Cleanup(DateTimeOffset? HorarioUtc, long? VariacaoLivreBytes);
+public record CleanupEvent(DateTimeOffset? HorarioUtc, string? Origem, string? Situacao,
+    long? ArquivosRemovidos, long? BytesLogicosRemovidos, long? VariacaoLivreBytes);
 public record TrimStatus(string? Situacao, DateTimeOffset? ConsultaUtc, DateTimeOffset? UltimoSucessoUtc,
     string? Motivo, DateTimeOffset? ReverUtc, string? Falha, bool? Atrasada);
 

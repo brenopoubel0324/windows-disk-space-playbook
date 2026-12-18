@@ -164,6 +164,7 @@ public partial class MainWindow : Window
     {
         if (DetailsTab.Content is not DetailsPane details) return;
         details.Correlation.Text = DropReport(state, now);
+        details.Cleanups.Text = CleanupReport(state, now);
         details.Candidates.Text = CandidateReport(state, now);
         details.Observed.Text = state?.UltimaLimpeza is { VariacaoLivreBytes: long delta } cleaned
             ? $"Saldo livre observado em {Time(cleaned.HorarioUtc)} · {Delta(delta)}. Pode incluir outras atividades. Ganho duradouro não verificado."

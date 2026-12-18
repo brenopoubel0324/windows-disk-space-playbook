@@ -12,6 +12,8 @@ A compilação de teste não possui assinatura digital. Respeite a política de 
 
 ## Interpretar os dados
 
+Na versão em desenvolvimento, **Diagnóstico → Limpezas do monitor** mostra as opções ativas, a última verificação da fila Gradle e até cinco eventos recentes de Quick Boot, retomada e fim de build. A situação ao encerrar o build permanece no histórico mesmo após uma retomada. Compare datas, quantidade removida, tamanho lógico e saldo observado no volume. Um saldo negativo pode ocorrer durante uma limpeza. Registros antigos podem não ter esse histórico. A [retomada Gradle](../README.md#retomar-limpezas-gradle) depende do monitor atualizado e de ativação explícita.
+
 Na candidata 0.1.6, o painel indica o início do lote quando o monitor precisou
 de mais de uma rodada para medir temporários ou testes Gradle. Durante a leitura,
 a área incompleta continua sem total atual. Confira a última medição válida

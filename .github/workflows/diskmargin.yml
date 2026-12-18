@@ -8,6 +8,7 @@ on:
       - 'scripts/Compartilhado.ps1'
       - 'scripts/Gerenciar-Espaco-SSD.ps1'
       - 'scripts/Executar-TesteGradle.ps1'
+      - 'scripts/Retomar-Gradle.ps1'
       - 'tests/Testar-Monitor.ps1'
       - 'tests/Testar-Playbook.ps1'
       - 'scripts/Verificar-Espaco.ps1'

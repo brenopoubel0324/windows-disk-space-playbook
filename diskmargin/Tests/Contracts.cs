@@ -5,6 +5,20 @@ namespace DiskMargin;
 
 public class Contracts
 {
+    [Fact]
+    public void CleanupHistorySeparatesMissingEvidenceAndObservedDelta()
+    {
+        Assert.Contains("Sem histórico", Display.CleanupReport(Sample, Now));
+        var blocked = new CleanupEvent(Now, "Gradle", "Bloqueada", null, null, null);
+        var done = new CleanupEvent(Now.AddHours(-1), "Gradle", "Limpeza realizada", 3, DiskPlan.GiB, -DiskPlan.GiB);
+        var report = Display.CleanupReport(Sample with { RetomarGradle = true, UltimaRetomadaGradle = blocked,
+            LimpezasGradle = [done], HistoricoLimpezas = [null, blocked, blocked with { HorarioUtc = Now.AddHours(1), Situacao = "futuro" }] }, Now);
+        Assert.Contains("Bloqueada", report);
+        Assert.Contains("arquivos removidos: 3", report);
+        Assert.Contains("saldo livre -1,00 GiB", report);
+        Assert.DoesNotContain("futuro", report);
+    }
+
     private static string FileText(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
     private static MonitorState Sample => SampleData.Read().State!;
     private static readonly DateTimeOffset Now = SampleData.Now;

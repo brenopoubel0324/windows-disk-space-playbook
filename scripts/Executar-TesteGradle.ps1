@@ -1,8 +1,11 @@
 ﻿#requires -Version 5.1
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Executar')]
 param(
-    [Parameter(Mandatory)][string]$Projeto,
-    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$ArgumentosGradle,
+    [Parameter(Mandatory,ParameterSetName='Retomar')][switch]$RetomarGradle,
+    [Parameter(Mandatory,ParameterSetName='Registrar')][ValidatePattern('^[a-f0-9]{32}$')][string]$RodadaRevisada,
+    [Parameter(Mandatory,ParameterSetName='Registrar')][ValidatePattern('^[a-f0-9]{64}$')][string]$Sha256Registro,
+    [Parameter(Mandatory,ParameterSetName='Executar')][string]$Projeto,
+    [Parameter(Mandatory,ParameterSetName='Executar')][ValidateNotNullOrEmpty()][string[]]$ArgumentosGradle,
     [string[]]$EvidenciasObrigatorias = @(),
     [string]$Dados = (Join-Path $env:LOCALAPPDATA 'Gerenciador-Espaco-SSD'),
     [ValidateRange(1, 2048)][int]$MargemGiB = 30,
@@ -20,7 +23,35 @@ function Test-IntermediarioGradle([string]$Relativo) {
     if ($Relativo -match '^builds\\[^\\]+\\intermediates\\(?:compile|runtime)_app_classes_jar\\[\w-]+\\bundle[\w-]+ClassesTo(?:Compile|Runtime)Jar\\classes\.jar$') {
         return $true
     }
+    # Caches e recursos restritos às tarefas da rodada. Preserve símbolos e saídas finais.
+    if ($Relativo -match '^builds\\[^\\]+\\kotlin\\compile[\w-]+Kotlin\\(?:classpath-snapshot\\shrunk-classpath-snapshot\.bin|cacheable\\caches-jvm\\(?:lookups|inputs|jvm\\kotlin)\\[\w.-]+\.tab(?:_i|\.keystream)?)$') {
+        return $true
+    }
+    if ($Relativo -match '^builds\\[^\\]+\\intermediates\\(?:incremental\\[\w-]+\\(?:merge|package)[\w-]+Resources\\merger\.xml|merged_res\\[\w-]+\\merge[\w-]+Resources\\[\w.-]+\.flat|linked_resources_binary_format\\[\w-]+\\process[\w-]+Resources\\linked-resources-binary-format(?:-[\w-]+)?\.ap_)$') {
+        return $true
+    }
     return $Relativo -match '^cache-projeto\\(?:buildOutputCleanup|\d+(?:\.\d+)+(?:-[\w.-]+)?\\(?:checksums|executionHistory|fileChanges|fileHashes))\\[^\\]+\.(?:bin|properties)$'
+}
+
+function Test-CopiaNativa([string]$Relativo, [string]$Raiz) {
+    if ($Relativo -notmatch '^(builds\\[^\\]+\\intermediates)\\merged_native_libs\\([\w-]+)\\merge[\w-]+NativeLibs\\out\\lib\\([\w-]+\\lib[\w.-]+\.so)$') {
+        return $false
+    }
+    $origem = Get-CaminhoLocal (Join-Path $Raiz ($Matches[1] + '\cxx\' + $Matches[2]))
+    $sufixo = 'obj\' + $Matches[3]
+    if (-not [IO.Directory]::Exists($origem)) { return $false }
+    $copia = Get-CaminhoLocal (Join-Path $Raiz $Relativo)
+    foreach ($pasta in [IO.Directory]::EnumerateDirectories($origem)) {
+        if ([IO.Path]::GetFileName($pasta) -notmatch '^[a-z0-9]+$') { continue }
+        $fonte = Get-CaminhoLocal (Join-Path $pasta $sufixo)
+        if ([IO.File]::Exists($fonte) -and
+            [IO.FileInfo]::new($fonte).Length -eq [IO.FileInfo]::new($copia).Length -and
+            (Read-Evidencia $fonte 'origem').Sha256 -eq
+            (Read-Evidencia $copia 'copia').Sha256) {
+            return $true
+        }
+    }
+    return $false
 }
 
 function Test-RecursoRobolectric([string]$Relativo, [string]$Raiz) {
@@ -33,7 +64,7 @@ function Test-RecursoRobolectric([string]$Relativo, [string]$Raiz) {
     return $info.Exists -and $info.Length -eq 0
 }
 
-function Remove-IntermediariosGradle([string]$Execucao) {
+function Remove-IntermediariosGradle([string]$Execucao, [datetime]$FimUtc = [datetime]::MaxValue) {
     $resultado = [ordered]@{ ArquivosRemovidos = 0; BytesLogicosRemovidos = [long]0; ItensPendentes = 0 }
     $pendencias = [Collections.Generic.Stack[string]]::new()
     foreach ($nome in 'builds', 'cache-projeto') {
@@ -53,9 +84,18 @@ function Remove-IntermediariosGradle([string]$Execucao) {
                 } elseif ($item -is [IO.DirectoryInfo]) {
                     $pendencias.Push($item.FullName)
                 } elseif ((Test-IntermediarioGradle ($item.FullName.Substring($prefixo.Length))) -or
+                    (Test-CopiaNativa ($item.FullName.Substring($prefixo.Length)) $Execucao) -or
                     (Test-RecursoRobolectric ($item.FullName.Substring($prefixo.Length)) $Execucao)) {
                     try {
                         $arquivo = Get-CaminhoLocal $item.FullName
+                        if ($FimUtc -ne [datetime]::MaxValue) {
+                            $atual = [IO.FileInfo]::new($arquivo)
+                            if ($atual.LastWriteTimeUtc -gt $FimUtc -or $atual.CreationTimeUtc -gt $FimUtc) {
+                                throw 'Arquivo posterior ao encerramento.'
+                            }
+                            $teste = [IO.File]::Open($arquivo, 'Open', 'Read', 'None')
+                            $teste.Dispose()
+                        }
                         $bytes = [IO.FileInfo]::new($arquivo).Length
                         [IO.File]::Delete($arquivo)
                         $resultado.ArquivosRemovidos++
@@ -70,6 +110,32 @@ function Remove-IntermediariosGradle([string]$Execucao) {
         }
     }
     return [pscustomobject]$resultado
+}
+
+function Save-PedidoGradle([string]$Base, [string]$Id, [string]$Hash) {
+    $fila = Get-CaminhoLocal (Join-Path $Base 'Retomadas-Gradle')
+    [void][IO.Directory]::CreateDirectory($fila)
+    $pedido = Get-CaminhoLocal (Join-Path $fila "$Id.json")
+    foreach ($nome in $pedido,"$pedido.concluido","$pedido.invalido") {
+        if (Test-Path -LiteralPath $nome) { throw 'Pedido já existente. Confira o resultado.' }
+    }
+    Save-Registro $pedido @{ Sha256 = $Hash }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Registrar') {
+    # A revisão individual só cria um pedido. A retomada confere tudo novamente.
+    $reserva = Enter-ReservaDeEspaco (Get-VolumeDasSaidas @($Dados)) 0 0
+    try {
+        $registro = Get-CaminhoLocal (Join-Path $Dados "Testes-Gradle\$RodadaRevisada\Execucao.json")
+        if ((Read-Evidencia $registro 'Execucao.json').Sha256 -ne $Sha256Registro) { throw 'Registro divergente.' }
+        Save-PedidoGradle $Dados $RodadaRevisada $Sha256Registro
+    } finally { Exit-ReservaDeEspaco $reserva.Travas }
+    return
+}
+if ($PSCmdlet.ParameterSetName -eq 'Retomar') {
+    if (!$RetomarGradle) { throw 'Retomada não solicitada.' }
+    & (Join-Path $PSScriptRoot 'Retomar-Gradle.ps1') -Dados $Dados
+    return
 }
 
 $projetoLocal = Get-CaminhoLocal $Projeto
@@ -175,6 +241,12 @@ try {
         }
         $resultado.Fim = (Get-Date).ToString('o')
         Save-Registro $registro $resultado
+        # Só enfileirar após confirmar todas as evidências e o registro final.
+        if ($resultado.Limpeza.ItensPendentes -and !$resultado.Limpeza.Falha) {
+            try {
+                Save-PedidoGradle $Dados (Split-Path $execucao -Leaf) (Read-Evidencia $registro 'Execucao.json').Sha256
+            } catch { Write-Warning 'Não foi possível registrar a retomada. Preserve a rodada.' }
+        }
         Write-Host "Registro da execução: $registro"
         if ($resultado.Limpeza.ItensPendentes) { Write-Warning 'A limpeza ficou pendente. Confira o registro.' }
     }
