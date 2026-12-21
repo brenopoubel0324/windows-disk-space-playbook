@@ -43,7 +43,25 @@ function Get-MedicaoDeReserva([string]$Volume, [long]$LivreBytes, [long]$MargemB
     }
 }
 
+function Get-PoliticaDaBancada {
+    $arquivo = Get-CaminhoLocal (Join-Path $PSScriptRoot 'monitor.local.psd1')
+    if (!(Test-Path -LiteralPath $arquivo -ErrorAction Stop)) { return @{} }
+    $politica = Import-PowerShellDataFile -LiteralPath $arquivo -ErrorAction Stop
+    if ($politica.ContainsKey('MargemMinimaGiB') -and
+        ($politica.MargemMinimaGiB -isnot [int] -or $politica.MargemMinimaGiB -lt 1 -or $politica.MargemMinimaGiB -gt 2048)) {
+        throw 'MargemMinimaGiB inválida na configuração local.'
+    }
+    return $politica
+}
+
 function Get-PlanoDeEspaco([string[]]$Volumes, [int]$MargemGiB, [int]$PicoGiB) {
+    # A reserva 0/0 é exclusiva da manutenção que libera espaço.
+    if ($PicoGiB -gt 0 -or $MargemGiB -gt 0) {
+        $minimo = (Get-PoliticaDaBancada).MargemMinimaGiB
+        if ($minimo -and $MargemGiB -lt $minimo) {
+            throw "Margem de $MargemGiB GiB abaixo do piso local de $minimo GiB. Preserve o piso e ajuste apenas o pico medido."
+        }
+    }
     foreach ($volume in $Volumes) {
         $unidade = [IO.DriveInfo]::new($volume)
         if (-not $unidade.IsReady -or $unidade.DriveType -ne [IO.DriveType]::Fixed) {

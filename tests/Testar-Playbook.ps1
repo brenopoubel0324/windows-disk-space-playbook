@@ -200,6 +200,53 @@ exit 0
         Confirmar ($negado -and -not (Test-Path -LiteralPath $dados) -and
             -not (Test-Path -LiteralPath $env:SSD_PLAYBOOK_FIXTURE_MARCADOR)) 'O pré-voo não impediu o início da rodada.'
     }
+    # Política ao lado dos scripts, independente de -Dados. Usa um wrapper sintético.
+    $isolado = Join-Path $raiz 'executor isolado'
+    $jars = Join-Path $isolado 'Robolectric'
+    $tools = Join-Path $projeto 'tools'
+    foreach ($dir in $jars,$tools) { [void][IO.Directory]::CreateDirectory($dir) }
+    foreach ($nome in 'Compartilhado.ps1','Executar-TesteGradle.ps1','Saidas-Isoladas.gradle') {
+        Copy-Item -LiteralPath (Join-Path $scripts $nome) -Destination $isolado
+    }
+    $politica = Join-Path $isolado 'monitor.local.psd1'
+    $jar = Join-Path $jars 'android-all-instrumented-15-robolectric-123-i7.jar'
+    [IO.File]::WriteAllText($jar, 'jar de teste')
+    $digest = (Get-FileHash -LiteralPath $jar -Algorithm SHA512).Hash
+    $json = @{ '35' = @{ version='15-robolectric-123-i7'; sha512=$digest } } | ConvertTo-Json
+    [IO.File]::WriteAllText((Join-Path $tools 'robolectric-runtimes.json'), $json)
+    $cmd = Join-Path $isolado 'Executar-TesteGradle.ps1'
+    $base = Join-Path $raiz 'dados alternativos'
+    $opts = @{ Projeto=$projeto; ArgumentosGradle=@(':check'); Dados=$base; MargemGiB=1; PicoGiB=1 }
+    [IO.File]::WriteAllText($politica,'@{ MargemMinimaGiB=30; CacheRobolectric=$true }')
+    $negado = $false
+    try { & $cmd @opts } catch {
+        if ($_.Exception.Message -notmatch 'piso local') { throw }
+        $negado = $true
+    }
+    Confirmar ($negado -and !(Test-Path $base)) 'Margem reduzida aceita.'
+    & {
+        . (Join-Path $isolado 'Compartilhado.ps1')
+        Confirmar ((Get-PlanoDeEspaco $volumes 0 0)[0].Liberado) 'Manutenção bloqueada.'
+        Confirmar ((Get-PlanoDeEspaco $volumes 30 8)[0].NecessarioBytes -eq 38GB) 'Pico perdido.'
+    }
+    [IO.File]::WriteAllText($politica,'@{ MargemMinimaGiB=1; CacheRobolectric=$true }')
+    $anterior = $env:TALOS_ROBOLECTRIC_RUNTIME_DIR
+    try {
+        $env:TALOS_ROBOLECTRIC_RUNTIME_DIR = $null
+        [IO.File]::WriteAllText((Join-Path $projeto 'fixtures.ps1'),
+            'if (!(Test-Path -LiteralPath (Join-Path $env:TALOS_ROBOLECTRIC_RUNTIME_DIR "android-all-instrumented-15-robolectric-123-i7.jar"))) { exit 9 }; Write-Output "cache"; exit 0')
+        foreach ($i in 1,2) {
+            & $cmd @opts
+            Confirmar ($LASTEXITCODE -eq 0 -and !$env:TALOS_ROBOLECTRIC_RUNTIME_DIR) 'Cache ou ambiente incorreto.'
+        }
+        [IO.File]::WriteAllText($jar,'alterado')
+        $negado = $false
+        try { & $cmd @opts } catch {
+            if ($_.Exception.Message -notmatch 'divergente') { throw }
+            $negado = $true
+        }
+        Confirmar ($negado -and @(Get-ChildItem "$base\Testes-Gradle" -Directory).Count -eq 2) 'Hash alterado aceito.'
+    } finally { $env:TALOS_ROBOLECTRIC_RUNTIME_DIR = $anterior }
     Write-Output 'Sucesso, falha, evidência ausente, limites de espaço e concorrência verificados.'
 } finally {
     $env:SSD_PLAYBOOK_FIXTURE_MODO = $modoAnterior

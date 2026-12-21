@@ -114,6 +114,14 @@ No Windows 11, uma tarefa que chama `powershell.exe -WindowStyle Hidden` pode ex
 
 Atualize a ação com `Set-ScheduledTask -Action`, preservando a conta, os gatilhos e as configurações da tarefa. Configure o mesmo iniciador no procedimento de instalação do monitor. Em um disparo agendado, confira o código de saída, o horário da nova medição e se alguma janela do Terminal apareceu. [Atualizar uma tarefa agendada](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/set-scheduledtask)
 
+### Proteger a margem e reutilizar o Robolectric
+
+Para manter 30 GiB livres após o pico estimado, defina `MargemMinimaGiB = 30` no `monitor.local.psd1` ao lado de `Compartilhado.ps1`. O pré-voo dos executores Gradle, emulador e perfil persistente recusa margens menores, inclusive com outro destino de dados. O pico se soma à margem. A manutenção com reserva 0/0 continua disponível. Sem a chave, valem os parâmetros de cada rodada. A reserva é uma condição de entrada e não limita gravações externas.
+
+Para projetos que usam `TALOS_ROBOLECTRIC_RUNTIME_DIR` e `tools/robolectric-runtimes.json`, prepare os JARs na subpasta `Robolectric` junto ao executor Gradle. Use o preparador do projeto confiável, verifique os SHA-512 e só então defina `CacheRobolectric = $true`. O executor confere cada versão do manifesto antes do build e interrompe a rodada se houver divergência. Mantém uma variável já definida pelo chamador sob responsabilidade dele. Sem manifesto, o projeto segue o fluxo habitual. Desative a opção para retornar ao comportamento anterior.
+
+O executor já registra `Gradle.log` na raiz. Liste em `-EvidenciasObrigatorias` somente arquivos produzidos sob `evidencias`. Uma prova ausente suspende o descarte.
+
 ## Rodar Gradle
 
 O exemplo usa um projeto confiável que contém `gradlew.bat`.

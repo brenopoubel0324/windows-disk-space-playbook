@@ -15,6 +15,29 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compartilhado.ps1')
 
+function Get-CacheRobolectric([string]$RaizProjeto) {
+    $politica = Get-PoliticaDaBancada
+    if ($politica.CacheRobolectric -isnot [bool] -or !$politica.CacheRobolectric) { return }
+    $manifesto = Get-CaminhoLocal (Join-Path $RaizProjeto 'tools\robolectric-runtimes.json')
+    if (![IO.File]::Exists($manifesto)) { return }
+    $pasta = Get-CaminhoLocal (Join-Path $PSScriptRoot 'Robolectric')
+    $lock = [IO.File]::ReadAllText($manifesto) | ConvertFrom-Json -ErrorAction Stop
+    if ($lock -isnot [pscustomobject] -or !@($lock.PSObject.Properties).Count) {
+        throw 'Manifesto Robolectric vazio ou inválido.'
+    }
+    foreach ($api in $lock.PSObject.Properties) {
+        $v = $api.Value.version
+        $hash = $api.Value.sha512
+        if ($api.Name -notmatch '^[0-9]+$' -or $v -isnot [string] -or $v -cnotmatch '^[0-9.]+-robolectric-[0-9]+-i[0-9]+$' -or
+            $hash -isnot [string] -or $hash -notmatch '^[0-9a-f]{128}$') { throw 'Entrada Robolectric inválida.' }
+        $jar = Get-CaminhoLocal (Join-Path $pasta "android-all-instrumented-$v.jar")
+        if (![IO.File]::Exists($jar) -or (Get-FileHash -LiteralPath $jar -Algorithm SHA512 -ErrorAction Stop).Hash -ne $hash) {
+            throw "Cache Robolectric ausente ou divergente para API $($api.Name). Confira o manifesto e prepare os JARs antes do teste."
+        }
+    }
+    return $pasta
+}
+
 function Test-IntermediarioGradle([string]$Relativo) {
     # Só as saídas específicas de compilação abaixo, dentro de uma rodada própria.
     if ($Relativo -match '^builds\\[^\\]+\\(?:intermediates|generated)\\.+\.(?:class|dex|o|obj)$') {
@@ -164,6 +187,9 @@ if (-not [IO.Path]::IsPathRooted($gradleUser)) {
 $volumes = Get-VolumeDasSaidas @($execucao, $projetoLocal, $gradleUser, $env:TEMP)
 $reserva = Enter-ReservaDeEspaco $volumes $MargemGiB $PicoGiB
 try {
+    $runtimeAnterior = $env:TALOS_ROBOLECTRIC_RUNTIME_DIR
+    $runtime = $null
+    if (!$runtimeAnterior) { $runtime = Get-CacheRobolectric $projetoLocal }
     foreach ($path in $builds, $cache, $evidencias) {
         [void][IO.Directory]::CreateDirectory($path)
     }
@@ -177,6 +203,7 @@ try {
         Pasta = $execucao
         Gradle = $null
         PreVoo = $reserva.Volumes
+        CacheRobolectricVerificado = [bool]$runtime
         Evidencias = @()
         Limpeza = $null
     }
@@ -189,6 +216,7 @@ try {
     try {
         $env:BRENO_ANDROID_SAIDAS_GRADLE = $builds
         $env:BRENO_ANDROID_EVIDENCIAS = $evidencias
+        if ($runtime) { $env:TALOS_ROBOLECTRIC_RUNTIME_DIR = $runtime }
         Push-Location -LiteralPath $projetoLocal
         $localAlterado = $true
         $escritor = [IO.StreamWriter]::new($log, $false, [Text.UTF8Encoding]::new($false))
@@ -213,6 +241,7 @@ try {
         Write-Warning "A execução do Gradle foi interrompida: $($_.Exception.Message)"
     } finally {
         $ErrorActionPreference = 'Stop'
+        if ($runtime) { $env:TALOS_ROBOLECTRIC_RUNTIME_DIR = $runtimeAnterior }
         if ($null -ne $escritor) {
             try { $escritor.Dispose() } catch { $falhaNoLog = $true }
         }
