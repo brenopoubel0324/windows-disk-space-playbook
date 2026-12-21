@@ -155,6 +155,9 @@ public partial class MainWindow : Window
             details.ScanResult.Text = ScanHint;
             details.ScanButton.IsEnabled = Refresh.IsEnabled;
             details.ScanButton.Click += OnScan;
+            details.InventoryButton.Click += OnVolume;
+            details.ActivityButton.Click += OnVolume;
+            details.StopButton.Click += (_, _) => volumeJob?.Cancel();
             tab.Content = details;
             ShowDetails();
         }
@@ -243,6 +246,67 @@ public partial class MainWindow : Window
             foreach (var p in plans.OrderBy(p => p.Balance))
                 Row(build.Plans, $"{p.Volume}   {Bytes(p.LivreBytes)} livres", MarginResult(p.Balance), p.Balance < 0);
         });
+    }
+
+    private CancellationTokenSource? volumeJob;
+
+    private async void OnVolume(object sender, RoutedEventArgs e)
+    {
+        if (DetailsTab.Content is not DetailsPane pane || volumeJob != null) return;
+        var inventory = sender == pane.InventoryButton;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        volumeJob = cancel;
+        pane.InventoryButton.IsEnabled = pane.ActivityButton.IsEnabled = false;
+        pane.StopButton.Visibility = Visibility.Visible;
+        pane.VolumeStatus.Text = inventory ? "Lendo pastas…" : "Observando gravações…";
+        var progress = new Progress<long>(n =>
+        {
+            if (volumeJob == cancel) pane.VolumeStatus.Text = inventory
+                ? $"{n:N0} pastas lidas…" : $"Observando gravações · {n} s de 60";
+        });
+        try
+        {
+            var text = await Task.Run(() => DiagnoseVolume(inventory, progress, cancel.Token), cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            (inventory ? pane.InventoryResult : pane.ActivityResult).Text = text;
+            pane.VolumeStatus.Text = "Consulta concluída. Os resultados ficam nesta janela.";
+        }
+        catch (OperationCanceledException) { pane.VolumeStatus.Text = "Consulta cancelada. Leituras anteriores mantidas."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or ArgumentException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            pane.VolumeStatus.Text = "Consulta indisponível. Confira o acesso ao volume NTFS. Leituras anteriores mantidas.";
+        }
+        finally
+        {
+            volumeJob = null;
+            pane.InventoryButton.IsEnabled = pane.ActivityButton.IsEnabled = true;
+            pane.StopButton.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static async Task<string> DiagnoseVolume(bool inventory, IProgress<long> progress, CancellationToken token)
+    {
+        string root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var disk = new DriveInfo(root);
+        if (inventory)
+        {
+            var data = VolumeInventory.Scan(root, DateTime.UtcNow.AddHours(-2), token, progress);
+            return VolumeReport.Inventory(data, root, disk.AvailableFreeSpace, disk.TotalSize - disk.TotalFreeSpace, DateTimeOffset.Now);
+        }
+        var start = DateTimeOffset.Now;
+        var before = disk.AvailableFreeSpace;
+        var activity = new Activity(root);
+        using (activity)
+        {
+            for (int elapsed = 5; elapsed <= 60; elapsed += 5)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                activity.Sample();
+                progress.Report(elapsed);
+            }
+        }
+        return VolumeReport.Window(activity, disk.AvailableFreeSpace - before, start, DateTimeOffset.Now);
     }
 
     private async void OnScan(object sender, RoutedEventArgs e)

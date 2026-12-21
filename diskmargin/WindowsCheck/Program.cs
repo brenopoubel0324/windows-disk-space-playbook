@@ -95,6 +95,8 @@ internal static class Program
         build.Folders.Items.Add(@"C:\Exemplo");
         window.Tabs.SelectedIndex = 2;
         if (window.DetailsTab.Content is not DetailsPane details ||
+            !details.InventoryButton.IsEnabled || !details.ActivityButton.IsEnabled ||
+            details.StopButton.Visibility != Visibility.Collapsed ||
             !details.Cleanups.Text.Contains("Bloqueada") || !details.Cleanups.Text.Contains("arquivos removidos: 12") ||
             !details.Trim.Text.Contains("Aguardando confirmação"))
             throw new InvalidDataException("Diagnóstico não recebeu a última leitura.");

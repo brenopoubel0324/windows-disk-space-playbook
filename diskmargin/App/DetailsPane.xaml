@@ -5,6 +5,20 @@
   <StackPanel Margin="0,0,5,0">
    <Border Style="{StaticResource Card}">
     <StackPanel>
+     <TextBlock Text="Espaço e atividade do SSD" Style="{StaticResource Heading}"/>
+     <TextBlock Style="{StaticResource Note}" Text="Consulte o volume do Windows sob demanda. A varredura pode levar vários minutos. Nenhum arquivo será apagado." Margin="0,6,0,8"/>
+     <WrapPanel>
+      <Button x:Name="InventoryButton" Content="Analisar volume" Style="{StaticResource Action}" Margin="0,0,8,6"/>
+      <Button x:Name="ActivityButton" Content="Observar por 60 s" Style="{StaticResource Action}" Margin="0,0,8,6"/>
+      <Button x:Name="StopButton" Content="Cancelar" Visibility="Collapsed" Style="{StaticResource Action}" Margin="0,0,0,6"/>
+     </WrapPanel>
+     <TextBlock x:Name="VolumeStatus" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock x:Name="ActivityResult" TextWrapping="Wrap" Margin="0,5,0,0"/>
+     <TextBlock x:Name="InventoryResult" TextWrapping="Wrap" Margin="0,5,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+    <StackPanel>
      <TextBlock Text="Queda de espaço livre" Style="{StaticResource Heading}"/>
      <TextBlock x:Name="Correlation" Style="{StaticResource Note}" Margin="0,6,0,0"/>
     </StackPanel>

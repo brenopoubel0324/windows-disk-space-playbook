@@ -2,6 +2,14 @@
 
 Painel opcional em português para Windows x64. O DiskMargin mostra a capacidade dos volumes fixos e ajuda a decidir se há espaço para uma rodada. Funciona sob demanda, com a conta comum do usuário, sem telemetria, instalação de serviço ou nova tarefa agendada. Fechar a janela encerra o aplicativo. Os scripts do playbook continuam independentes.
 
+## Analisar o SSD
+
+Em **Diagnóstico**, use **Analisar volume** para percorrer o volume NTFS do Windows. O painel apresenta as maiores pastas sem sobreposição e exemplos de arquivos grandes. Conta a alocação de um arquivo com vários links físicos apenas uma vez, no primeiro caminho encontrado. Mostra lacunas de leitura e ignora pastas redirecionadas, arquivos offline e outros volumes. A soma pode diferir da ocupação do disco por restrições de acesso, metadados do NTFS e alterações durante a leitura.
+
+Use **Observar por 60 s** durante uma queda. Compare o saldo livre, os contadores de saída dos processos, o crescimento lógico por pasta e os picos transitórios. Gravações podem substituir dados existentes ou usar outros dispositivos. O Windows pode omitir eventos, e um processo pode terminar antes da próxima amostra. A lista serve para investigar causas. Ela não autoriza descarte.
+
+As duas consultas são independentes e podem ser canceladas. Os resultados ficam na janela, incluem caminhos locais e não são enviados pela ferramenta. Revise os dados antes de compartilhar uma captura.
+
 ## Abrir o painel
 
 1. Confira se o **.NET Desktop Runtime 10 x64** está instalado. O comando `dotnet --list-runtimes` deve listar `Microsoft.WindowsDesktop.App 10.0.x`. [Download da Microsoft](https://dotnet.microsoft.com/pt-br/download/dotnet/10.0).
