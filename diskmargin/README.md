@@ -96,11 +96,21 @@ Distribua o executável e a subpasta `scripts` gerados juntos. O arquivo de sím
 
 Em **Diagnóstico**, consulte o tablet Android conectado por USB. A função é opcional e só usa ADB quando acionada. Para configurar, crie `%LOCALAPPDATA%\Gerenciador-Espaco-SSD\Tablet\device.txt` no Acer com três linhas locais. Informe o caminho absoluto do adb.exe confiável, o serial USB autorizado e o modelo retornado por `getprop ro.product.model`. Use o perfil principal 0. Não publique o arquivo.
 
-**Enviar ou retomar** copia um arquivo por vez para `Download/DiskMargin` no armazenamento compartilhado. Para uma pasta, prepare um pacote. Criptografe dados privados antes do envio. Não há criptografia automática nem exclusão do original. O limite é 150 GiB para a pasta inteira, inclusive envios parciais. O aplicativo verifica a reserva de 120 GiB livres antes de gravar blocos e ao concluir. Outras gravações no tablet podem alterar a folga.
+**Enviar ou retomar** copia um arquivo por vez para `Download/DiskMargin` no armazenamento compartilhado. Criptografe dados privados antes do envio. Não há criptografia automática nem exclusão do original. O limite é 150 GiB para a pasta inteira, inclusive envios parciais. O aplicativo verifica a reserva de 120 GiB livres antes de gravar blocos e ao concluir. Outras gravações no tablet podem alterar a folga.
 
 Em caso de queda, reconecte o cabo, autorize o ADB e escolha o mesmo arquivo. O aplicativo confere o SHA-256 e reutiliza os blocos válidos de até 64 MiB. Um bloco interrompido pode ser reenviado. Arquivos de conteúdo idêntico compartilham a cópia e o catálogo usa o último nome enviado.
 
 **Restaurar cópia** recompõe o arquivo em um destino novo e verifica o SHA-256 completo. Uma restauração interrompida recomeça do início. Preserve os registros JSON da pasta Tablet no Acer com uma cópia independente. Sem o catálogo, a interface não lista os blocos. Uma cópia no tablet não substitui um backup. A transferência sozinha não libera espaço no computador.
+
+### Pastas incrementais no Windows
+
+Em **Diagnóstico**, escolha **Arquivar pasta incrementalmente** com a bancada parada. O primeiro envio lê a pasta inteira. Os seguintes também leem os arquivos para calcular SHA-256, mas transferem apenas blocos novos de até 8 MiB. Renomear, duplicar ou retirar um arquivo preserva as versões anteriores. Lotes compactados e protegidos pelo Windows ficam em `Download/DiskMargin/v2` dentro da mesma cota. Arquivos avulsos do modo anterior continuam disponíveis separadamente.
+
+O DiskMargin confere o SHA-256 de cada lote novo no tablet. Ao repetir, ele reutiliza os lotes catalogados presentes pelo nome. A verificação completa ocorre na restauração. Se a conexão cair, selecione a mesma pasta para aproveitar os lotes confirmados. Uma parte interrompida pode ocupar espaço. Mantenha os lotes antigos, pois várias versões podem depender deles.
+
+Use **Consultar tablet** para carregar o histórico, selecione a versão e escolha **Restaurar versão da pasta**. O aplicativo cria uma subpasta nova após conferir lotes, blocos e arquivos por SHA-256. Compare a restauração com a origem atual antes de qualquer remoção. O aplicativo preserva os originais. O formato cobre conteúdo, nomes, subpastas vazias e datas de modificação dos itens. Links e arquivos offline são recusados. ACLs, fluxos alternativos e relações entre hard links ficam fora do formato.
+
+**Recuperação vinculada ao perfil.** O catálogo local em `Tablet\Versions` e os lotes usam DPAPI do usuário atual. A perda desse perfil ou do catálogo pode impedir a recuperação. Reserve este recurso para dados recriáveis ou com backup independente. O tablet sozinho não permite restaurar após reinstalar o Windows.
 
 ## Bancadas Android
 

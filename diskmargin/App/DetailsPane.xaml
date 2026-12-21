@@ -28,6 +28,10 @@
      </WrapPanel>
      <ComboBox x:Name="TabletFiles" AutomationProperties.Name="Cópias no catálogo local" MinHeight="32" Margin="0,4,0,6" Visibility="Collapsed"/>
      <Button x:Name="TabletRestore" Content="Restaurar cópia" Click="TabletClick" HorizontalAlignment="Left" Style="{StaticResource Action}" Visibility="Collapsed" Margin="0,0,0,6"/>
+     <Button x:Name="FolderSend" Content="Arquivar pasta incrementalmente" Click="TabletClick" HorizontalAlignment="Left" Style="{StaticResource Action}" Margin="0,4,0,6"/>
+     <TextBlock Style="{StaticResource Note}" Text="A restauração de pastas depende deste perfil do Windows e do catálogo local. Mantenha cópia independente de dados únicos."/>
+     <ComboBox x:Name="TabletVersions" AutomationProperties.Name="Versões de pastas" MinHeight="32" Visibility="Collapsed" Margin="0,4,0,6"/>
+     <Button x:Name="FolderRestore" Content="Restaurar versão da pasta" Click="TabletClick" HorizontalAlignment="Left" Style="{StaticResource Action}" Visibility="Collapsed" Margin="0,0,0,6"/>
      <TextBlock x:Name="TabletStatus" Style="{StaticResource Note}" Text="Consulte o tablet para ver o espaço e as cópias registradas." AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
    </Border>

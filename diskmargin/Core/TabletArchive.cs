@@ -11,7 +11,7 @@ public record TabletItem(string Hash, long Size, string Name)
     public override string ToString() => $"{Name} · {Display.Bytes(Size)} · {Hash[..10]}";
 }
 
-public sealed class TabletArchive
+public sealed partial class TabletArchive
 {
     public const long GiB = 1L << 30, Limit = 150 * GiB, Reserve = 120 * GiB;
     const int Chunk = 64 * 1024 * 1024;
@@ -19,6 +19,15 @@ public sealed class TabletArchive
     readonly string home, adb, serial, model;
     readonly CancellationToken token;
     readonly Action<string> progress;
+
+    readonly Func<string[],string>? transport;
+
+    internal TabletArchive(string folder, Func<string[],string> execute)
+    {
+        (home, adb, serial, model) = (folder, "", "usb", "test");
+        progress = _ => { };
+        transport = execute;
+    }
 
     public static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Gerenciador-Espaco-SSD", "Tablet");
@@ -43,6 +52,7 @@ public sealed class TabletArchive
     string Run(params string[] args)
     {
         token.ThrowIfCancellationRequested();
+        if (transport != null) return transport(args);
         var info = new ProcessStartInfo(adb) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in new[] { "-s", serial }.Concat(args)) info.ArgumentList.Add(arg);
