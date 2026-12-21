@@ -10,10 +10,11 @@ $destino = Join-Path $temp 'repo'
 if ((Test-Path -LiteralPath $raiz) -or (Test-Path -LiteralPath $temp)) { throw 'Colisão no teste.' }
 try {
     [void][IO.Directory]::CreateDirectory((Join-Path $raiz 'artifacts\versao'))
+    [void][IO.Directory]::CreateDirectory((Join-Path $raiz 'test-fixtures\upgrade'))
     & git.exe init -q $raiz
     if ($LASTEXITCODE) { throw 'git init' }
     foreach ($nome in 'codigo.txt', 'artifacts\antigo.apk', 'artifacts\versao\outro.apk',
-            'artifacts\versao\relatorio.txt', 'teste.apk') {
+            'artifacts\versao\relatorio.txt', 'teste.apk', 'test-fixtures\upgrade\base.APK', 'test-fixtures\upgrade\readme.txt') {
         [IO.File]::WriteAllText((Join-Path $raiz $nome), 'fixture')
     }
     & git.exe -C $raiz add -f -- .
@@ -31,6 +32,13 @@ try {
         if (![IO.File]::Exists((Join-Path $destino $nome))) { throw "Ausente $nome" }
     }
     if ([IO.File]::ReadAllText((Join-Path $raiz 'codigo.txt')) -ne 'local') { throw 'Perda de mudança.' }
+    $leve = Join-Path $temp 'leve'
+    $r2 = & $nova -Projeto $raiz -Destino $leve -SemApksDeTeste
+    if ($r2.ApksOmitidos -ne 3 -or
+        !(Test-Path -LiteralPath "$destino\test-fixtures\upgrade\base.APK") -or
+        (Test-Path -LiteralPath "$leve\test-fixtures\upgrade\base.APK") -or
+        !(Test-Path -LiteralPath "$leve\test-fixtures\upgrade\readme.txt") -or
+        !(Test-Path -LiteralPath "$leve\teste.apk")) { throw 'Seleção de APKs de teste incorreta.' }
     $recusou = $false
     try { & $nova -Projeto $raiz -Destino $destino } catch { $recusou = $_.Exception.Message -like '*destino novo*' }
     if (!$recusou) { throw 'Destino existente aceito.' }

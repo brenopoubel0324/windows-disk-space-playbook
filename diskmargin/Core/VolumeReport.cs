@@ -35,8 +35,10 @@ public static class VolumeReport
             $"{Display.Time(now)} · {root} · {Display.Bytes(free)} livres",
             $"{Display.Bytes(scan.Allocated)} alocados identificados de {Display.Bytes(used)} usados · {scan.Files.ToString("N0",Pt)} arquivos",
             $"{scan.Errors} falhas de leitura · {scan.Skipped} itens redirecionados ou offline ignorados · {scan.Duplicates} links repetidos",
-            "Maiores pastas sem sobreposição"
         };
+        if (scan.ExcludedPath is { } excluded)
+            lines.Add($"Leitura parcial · pasta de manutenção excluída da soma: {excluded}");
+        lines.Add("Maiores pastas sem sobreposição");
         lines.AddRange(Largest(scan.Totals, root).Take(10).Select(x => $"{Amount(x.Value)}  {x.Key}"));
         lines.Add("Maiores arquivos encontrados");
         lines.AddRange(scan.Recent.OrderByDescending(x => x.Value).Take(5).Select(x => $"{Amount(x.Value)}  {x.Key}"));
@@ -57,6 +59,12 @@ public static class VolumeReport
         lines.AddRange(activity.Growth.GroupBy(x => Path.GetDirectoryName(x.Key), StringComparer.OrdinalIgnoreCase)
             .Select(g => (Path: g.Key, Bytes: g.Sum(x => x.Value))).OrderByDescending(x => x.Bytes).Take(8)
             .Select(x => $"+{Amount(x.Bytes)}  {x.Path}").DefaultIfEmpty("Sem crescimento detectado."));
+        var apks = activity.Growth.Where(x =>
+            x.Key.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) &&
+            (x.Key.Contains(@"\artifacts\", StringComparison.OrdinalIgnoreCase) ||
+             x.Key.Contains(@"\test-fixtures\", StringComparison.OrdinalIgnoreCase))).ToList();
+        if (apks.Count > 0)
+            lines.Add($"APKs em artifacts ou test-fixtures · {apks.Count} arquivos (+{Amount(apks.Sum(x => x.Value))}). Para novas bancadas, use Nova-Bancada.ps1. Use -SemApksDeTeste só se os testes dispensarem esses APKs.");
         var transient = activity.Peaks.Where(x => x.Value >= 1048576 && !activity.Growth.ContainsKey(x.Key))
             .OrderByDescending(x => x.Value).Take(3).ToList();
         if (transient.Count > 0)

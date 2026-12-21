@@ -13,6 +13,7 @@ namespace DiskMargin
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool GetFileInformationByHandleEx(SafeFileHandle h, int cls, IntPtr buffer, int length);
 
+        public string? ExcludedPath { get; private set; }
         public long Files, Folders, Duplicates, Skipped, Errors, Allocated;
         public Dictionary<string, long> Totals = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, long> Recent = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -31,6 +32,14 @@ namespace DiskMargin
                 (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
                 new DriveInfo(Path.GetPathRoot(root)!).DriveFormat != "NTFS")
                 throw new ArgumentException("Use uma pasta local NTFS sem redirecionamento.");
+            return ScanTree(root, since, token, progress, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        }
+
+        internal static VolumeInventory ScanTree(string root, DateTime since, CancellationToken token,
+            IProgress<long>? progress, string windows)
+        {
+            string? inflight = string.IsNullOrEmpty(windows) ? null :
+                Path.Combine(windows, @"WinSxS\Temp\InFlight");
             var result = new VolumeInventory();
             var cutoff = since.ToFileTimeUtc();
             var stack = new Stack<string>();
@@ -78,7 +87,13 @@ namespace DiskMargin
                                 else if ((attr & 16) != 0)
                                 {
                                     string name = Marshal.PtrToStringUni(IntPtr.Add(buf, pos + 104), len / 2)!;
-                                    if (name != "." && name != "..") stack.Push(Path.Combine(path, name));
+                                    if (name != "." && name != "..")
+                                    {
+                                        var child = Path.Combine(path, name);
+                                        if (child.Equals(inflight, StringComparison.OrdinalIgnoreCase))
+                                            result.ExcludedPath = child;
+                                        else stack.Push(child);
+                                    }
                                 }
                                 else
                                 {

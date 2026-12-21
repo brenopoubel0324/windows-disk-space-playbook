@@ -9,6 +9,26 @@ public class VolumeTests
     private static extern bool CreateHardLink(string target, string source, IntPtr attributes);
 
     [Fact]
+    public void ExcludesOnlyWindowsServicingTreeAndReportsIt()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var windows = Path.Combine(root.FullName, "Windows");
+            var path = Path.Combine(windows, @"WinSxS\Temp\InFlight");
+            foreach (var dir in new[] { path, path + "Backup", Path.Combine(root.FullName, "InFlight") })
+                File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(dir).FullName, "data"), new byte[8192]);
+            var scan = VolumeInventory.ScanTree(root.FullName, DateTime.UtcNow, default, null, windows);
+            Assert.Equal(2, scan.Files);
+            Assert.Equal(path, scan.ExcludedPath);
+            Assert.Contains(path, VolumeReport.Inventory(scan, root.FullName, 0, 0, DateTimeOffset.Now));
+            Assert.Equal(3, VolumeInventory.Scan(root.FullName, DateTime.UtcNow).Files);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void DoesNotSumParentAndChild()
     {
         var totals = new Dictionary<string, long>
@@ -63,6 +83,11 @@ public class VolumeTests
             var report = VolumeReport.Window(activity, -1024, DateTimeOffset.Now, DateTimeOffset.Now);
             Assert.Contains("não comprova autoria", report);
             Assert.Contains(root.FullName, report);
+            activity.Growth[@"C:\app\src\main\assets\required.apk"] = 100;
+            Assert.DoesNotContain("Nova-Bancada", VolumeReport.Window(activity, 0, default, default));
+            activity.Growth[@"C:\repo\artifacts\v2\history.APK"] = 200;
+            activity.Growth[@"C:\repo\test-fixtures\upgrade.apk"] = 300;
+            Assert.Contains("2 arquivos", VolumeReport.Window(activity, 0, default, default));
             Assert.True(File.Exists(file));
         }
         finally { File.Delete(file); root.Delete(); }

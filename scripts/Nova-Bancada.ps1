@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)][string]$Projeto,
     [Parameter(Mandatory)][string]$Destino,
     [string]$Revisao = 'HEAD',
-    [string]$Branch
+    [string]$Branch,
+    [switch]$SemApksDeTeste
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Compartilhado.ps1')
@@ -38,9 +39,13 @@ if (@(Get-ChildItem -LiteralPath $nova -Force | Where-Object Name -ne '.git').Co
     throw 'O destino ganhou conteúdo. Checkout interrompido.'
 }
 # Configure a seleção antes da primeira leitura da árvore. Não use reset --hard.
-Invoke-GitBancada $nova @('sparse-checkout','set','--no-cone','/*','!/artifacts/**/*.apk')
+$pastas = @('artifacts')
+if ($SemApksDeTeste) { $pastas += 'test-fixtures' }
+$padroes = @($pastas | ForEach-Object { "!/$_/**/*.[aA][pP][kK]" })
+$arquivos = @($pastas | ForEach-Object { ":(icase,glob)$_/**/*.apk" })
+Invoke-GitBancada $nova (@('sparse-checkout','set','--no-cone','/*') + $padroes)
 Invoke-GitBancada $nova @('read-tree','-mu','HEAD')
-$skip = @(Invoke-GitBancada $nova @('ls-files','-t','--','artifacts/*.apk'))
+$skip = @(Invoke-GitBancada $nova (@('ls-files','-t','--') + $arquivos))
 if (@($skip | Where-Object { $_ -cnotmatch '^S ' }).Count -or
     @(Invoke-GitBancada $nova @('status','--porcelain','--untracked-files=no')).Count) {
     throw 'Confira o índice da bancada. O checkout seletivo ficou incompleto.'

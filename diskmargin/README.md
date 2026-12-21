@@ -4,7 +4,7 @@ Painel opcional em português para Windows x64. O DiskMargin mostra a capacidade
 
 ## Analisar o SSD
 
-Em **Diagnóstico**, use **Analisar volume** para percorrer o volume NTFS do Windows. O painel apresenta as maiores pastas sem sobreposição e exemplos de arquivos grandes. Conta a alocação de um arquivo com vários links físicos apenas uma vez, no primeiro caminho encontrado. Mostra lacunas de leitura e ignora pastas redirecionadas, arquivos offline e outros volumes. A soma pode diferir da ocupação do disco por restrições de acesso, metadados do NTFS e alterações durante a leitura.
+Em **Diagnóstico**, use **Analisar volume** para percorrer o volume NTFS do Windows. O painel apresenta as maiores pastas sem sobreposição e exemplos de arquivos grandes. Conta a alocação de um arquivo com vários links físicos apenas uma vez, no primeiro caminho encontrado. Mostra lacunas de leitura e ignora pastas redirecionadas, arquivos offline e outros volumes. A varredura pelo volume não entra em WinSxS\Temp\InFlight do Windows em execução. O painel identifica a exclusão e mantém o espaço livre informado pelo volume. A soma pode diferir da ocupação do disco por restrições de acesso, metadados do NTFS e alterações durante a leitura.
 
 Use **Observar por 60 s** durante uma queda. Compare o saldo livre, os contadores de saída dos processos, o crescimento lógico por pasta e os picos transitórios. Gravações podem substituir dados existentes ou usar outros dispositivos. O Windows pode omitir eventos, e um processo pode terminar antes da próxima amostra. A lista serve para investigar causas. Ela não autoriza descarte.
 
@@ -91,6 +91,10 @@ dotnet publish diskmargin/App -c Release -o diskmargin/artifacts/win-x64
 ~~~
 
 Distribua o executável e a subpasta `scripts` gerados juntos. O arquivo de símbolos PDB é opcional. Os testes do núcleo usam dados sintéticos e comparam os limites da simulação e o histórico com as funções originais do PowerShell.
+
+## Bancadas Android
+
+Use [Nova-Bancada.ps1](../scripts/Nova-Bancada.ps1) antes do primeiro checkout. Por padrão os APKs de artifacts ficam no Git. Para trabalho que dispensa também os APKs de test-fixtures, acrescente `-SemApksDeTeste`. Mantenha o padrão para validar atualizações. Assets do aplicativo, relatórios e bancadas existentes ficam intactos. A seleção não intercepta comandos Git externos.
 
 ## Bancada Windows
 
