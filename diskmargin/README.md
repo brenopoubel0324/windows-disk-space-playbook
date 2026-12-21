@@ -92,6 +92,16 @@ dotnet publish diskmargin/App -c Release -o diskmargin/artifacts/win-x64
 
 Distribua o executável e a subpasta `scripts` gerados juntos. O arquivo de símbolos PDB é opcional. Os testes do núcleo usam dados sintéticos e comparam os limites da simulação e o histórico com as funções originais do PowerShell.
 
+## Arquivo no tablet
+
+Em **Diagnóstico**, consulte o tablet Android conectado por USB. A função é opcional e só usa ADB quando acionada. Para configurar, crie `%LOCALAPPDATA%\Gerenciador-Espaco-SSD\Tablet\device.txt` no Acer com três linhas locais. Informe o caminho absoluto do adb.exe confiável, o serial USB autorizado e o modelo retornado por `getprop ro.product.model`. Use o perfil principal 0. Não publique o arquivo.
+
+**Enviar ou retomar** copia um arquivo por vez para `Download/DiskMargin` no armazenamento compartilhado. Para uma pasta, prepare um pacote. Criptografe dados privados antes do envio. Não há criptografia automática nem exclusão do original. O limite é 150 GiB para a pasta inteira, inclusive envios parciais. O aplicativo verifica a reserva de 120 GiB livres antes de gravar blocos e ao concluir. Outras gravações no tablet podem alterar a folga.
+
+Em caso de queda, reconecte o cabo, autorize o ADB e escolha o mesmo arquivo. O aplicativo confere o SHA-256 e reutiliza os blocos válidos de até 64 MiB. Um bloco interrompido pode ser reenviado. Arquivos de conteúdo idêntico compartilham a cópia e o catálogo usa o último nome enviado.
+
+**Restaurar cópia** recompõe o arquivo em um destino novo e verifica o SHA-256 completo. Uma restauração interrompida recomeça do início. Preserve os registros JSON da pasta Tablet no Acer com uma cópia independente. Sem o catálogo, a interface não lista os blocos. Uma cópia no tablet não substitui um backup. A transferência sozinha não libera espaço no computador.
+
 ## Bancadas Android
 
 Use [Nova-Bancada.ps1](../scripts/Nova-Bancada.ps1) antes do primeiro checkout. Por padrão os APKs de artifacts ficam no Git. Para trabalho que dispensa também os APKs de test-fixtures, acrescente `-SemApksDeTeste`. Mantenha o padrão para validar atualizações. Assets do aplicativo, relatórios e bancadas existentes ficam intactos. A seleção não intercepta comandos Git externos.

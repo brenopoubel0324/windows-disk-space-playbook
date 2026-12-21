@@ -19,6 +19,20 @@
    </Border>
    <Border Style="{StaticResource Card}" Margin="0,14,0,0">
     <StackPanel>
+     <TextBlock Text="Arquivo no tablet" Style="{StaticResource Heading}"/>
+     <TextBlock Style="{StaticResource Note}" Text="Até 150 GiB, com 120 GiB livres para o tablet. Copia sem apagar a origem. Para dados privados, escolha um arquivo já criptografado." Margin="0,6,0,8"/>
+     <WrapPanel>
+      <Button x:Name="TabletCheck" Content="Consultar tablet" Click="TabletClick" Style="{StaticResource Action}" Margin="0,0,8,6"/>
+      <Button x:Name="TabletSend" Content="Enviar ou retomar" Click="TabletClick" Style="{StaticResource Action}" Margin="0,0,8,6"/>
+      <Button x:Name="TabletStop" Content="Cancelar" Click="TabletCancel" Style="{StaticResource Action}" Visibility="Collapsed" Margin="0,0,8,6"/>
+     </WrapPanel>
+     <ComboBox x:Name="TabletFiles" AutomationProperties.Name="Cópias no catálogo local" MinHeight="32" Margin="0,4,0,6" Visibility="Collapsed"/>
+     <Button x:Name="TabletRestore" Content="Restaurar cópia" Click="TabletClick" HorizontalAlignment="Left" Style="{StaticResource Action}" Visibility="Collapsed" Margin="0,0,0,6"/>
+     <TextBlock x:Name="TabletStatus" Style="{StaticResource Note}" Text="Consulte o tablet para ver o espaço e as cópias registradas." AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+    <StackPanel>
      <TextBlock Text="Queda de espaço livre" Style="{StaticResource Heading}"/>
      <TextBlock x:Name="Correlation" Style="{StaticResource Note}" Margin="0,6,0,0"/>
     </StackPanel>
