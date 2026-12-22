@@ -108,7 +108,7 @@ public sealed partial class TabletArchive
                     using var stream = archive.CreateEntry(pair.Key, CompressionLevel.Fastest).Open();
                     stream.Write(pair.Value);
                 }
-            var bytes = ProtectedData.Protect(zip.ToArray(), null, DataProtectionScope.CurrentUser);
+            var bytes = TabletPack.Seal(zip.GetBuffer().AsSpan(0, checked((int)zip.Length)));
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
             var (used, free) = Space();
             if (!Fits(used, free, bytes.Length + 4096)) throw new IOException("Limite ou reserva do tablet atingido.");
@@ -229,7 +229,7 @@ public sealed partial class TabletArchive
                     Run("pull", "-Z", Remote + "/" + group.Key, tmp);
                     using (var stream = File.OpenRead(tmp))
                         if (stream.Length > Chunk || Digest(stream) != group.Key) throw new InvalidDataException("Lote divergente.");
-                    using var plain = new MemoryStream(ProtectedData.Unprotect(File.ReadAllBytes(tmp), null, DataProtectionScope.CurrentUser));
+                    using var plain = new MemoryStream(TabletPack.Open(File.ReadAllBytes(tmp)));
                     using var zip = new ZipArchive(plain, ZipArchiveMode.Read);
                     foreach (var pair in group)
                     {

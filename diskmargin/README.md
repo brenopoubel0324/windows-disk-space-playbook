@@ -110,7 +110,11 @@ O DiskMargin confere o SHA-256 de cada lote novo no tablet. Ao repetir, ele reut
 
 Use **Consultar tablet** para carregar o histórico, selecione a versão e escolha **Restaurar versão da pasta**. O aplicativo cria uma subpasta nova após conferir lotes, blocos e arquivos por SHA-256. Compare a restauração com a origem atual antes de qualquer remoção. O aplicativo preserva os originais. O formato cobre conteúdo, nomes, subpastas vazias e datas de modificação dos itens. Links e arquivos offline são recusados. ACLs, fluxos alternativos e relações entre hard links ficam fora do formato.
 
-**Recuperação vinculada ao perfil.** O catálogo local em `Tablet\Versions` e os lotes usam DPAPI do usuário atual. A perda desse perfil ou do catálogo pode impedir a recuperação. Reserve este recurso para dados recriáveis ou com backup independente. O tablet sozinho não permite restaurar após reinstalar o Windows.
+**Versão 0.1.7 na branch de desenvolvimento.** Cada lote novo usa AES-256-GCM com uma chave aleatória própria e uma etiqueta de autenticação de 16 bytes. A DPAPI protege a chave no perfil do usuário. O DiskMargin autentica o cabeçalho e o conteúdo antes de abrir o ZIP. O catálogo, os arquivos avulsos e o local dos lotes continuam os mesmos.
+
+O leitor reconhece o novo identificador `DMPACK03` e continua abrindo os lotes anteriores protegidos integralmente pela DPAPI. Uma versão de pasta pode combinar os dois formatos. Atualize o leitor antes de arquivar novas pastas. Versões até 0.1.6 não conseguem restaurar uma pasta que dependa de um lote novo. Não é necessário converter nem reenviar arquivos antigos.
+
+**Recuperação vinculada ao perfil.** O catálogo local em `Tablet\Versions` e a recuperação dos lotes dependem da DPAPI do usuário atual. A perda desse perfil ou do catálogo pode impedir a recuperação. Reserve este recurso para dados recriáveis ou com backup independente. O tablet sozinho não permite restaurar após reinstalar o Windows.
 
 ## Bancadas Android
 
