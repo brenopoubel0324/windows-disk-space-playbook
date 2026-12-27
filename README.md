@@ -1,5 +1,7 @@
 # Playbook de espaço em disco no Windows
 
+**In English** · This PowerShell toolkit checks whether a Windows machine has enough free space for a Gradle build or an Android emulator run. The [first check](#comece-pela-verificação) is read-only. It accounts for peak usage and the free space you want to keep after the run. The guide is in Portuguese.
+
 Inventário, reserva de espaço e descarte ao fim de rodadas Gradle e Android. O fluxo prioriza manter a máquina utilizável durante os testes e guardar o material necessário para repetir um resultado.
 
 O [roteiro para agentes](AGENTS.md) orienta a decisão sobre o que medir, o que executar localmente, quando usar a nuvem e quais evidências permitem descartar uma saída.
