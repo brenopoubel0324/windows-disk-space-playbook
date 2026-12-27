@@ -16,6 +16,19 @@ Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou Pow
 
 Esse comando é de leitura. As entradas gerenciadas usam a mesma conta. No exemplo são necessários **38 GiB livres** antes da rodada para reservar 30 GiB após o pico previsto de 8 GiB. Ajuste o pico pelo tipo de build. Cada volume fixo envolvido inclui a reserva completa, inclusive o volume do Windows. Uma rodada concorrente do playbook no mesmo volume é recusada. Programas externos continuam capazes de consumir espaço.
 
+### Cabe outra rodada?
+
+```mermaid
+flowchart TD
+    A[Verificar cada volume] --> B{Já existe uma rodada no mesmo volume?}
+    B -->|Sim| C[Aguardar a liberação]
+    B -->|Não| D{O espaço livre cobre a margem e o pico?}
+    D -->|Não| E[Adiar a rodada ou usar outra máquina]
+    D -->|Sim| F[Conferir CPU e memória antes de iniciar]
+```
+
+Com 36 GiB livres e um pico de 8 GiB, restariam 28 GiB. Faltariam 2 GiB para preservar a margem do exemplo. Enquanto a rodada aguarda, a revisão de resultados anteriores pode continuar. Veja [como separei a compilação dos testes no emulador](https://github.com/brenopoubel0324/agent-engineering-playbook/blob/main/engineering-cases.md#build-scheduling) (em inglês).
+
 ## Medir antes e depois da limpeza
 
 Faça uma varredura com o WizTree antes da limpeza e outra ao terminar. Use o mesmo volume, os mesmos filtros, a mesma unidade e o mesmo nível de acesso nas duas leituras. Em NTFS, o modo administrador permite a leitura direta da tabela de arquivos (MFT). Registre as áreas que ficaram fora da leitura. [Guia do WizTree](https://www.diskanalyzer.com/guide)
