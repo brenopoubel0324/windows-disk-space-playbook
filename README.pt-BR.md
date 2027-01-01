@@ -4,6 +4,16 @@ Inventário, reserva de espaço e descarte ao fim de rodadas Gradle e Android. O
 
 O [roteiro para agentes](AGENTS.md) orienta a decisão sobre o que medir, o que executar localmente, quando usar a nuvem e quais evidências permitem descartar uma saída.
 
+## [DiskMargin](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin) para Windows x64
+
+O painel opcional mostra o espaço livre e ajuda a identificar as pastas que mais ocupam o SSD. Os scripts abaixo funcionam de forma independente.
+
+![Exemplo de espaço livre no SSD de 1 a 8 de maio. Não houve leitura no dia 4. No dia 8 havia 85,45 GiB livres.](docs/diskmargin.png)
+
+*Dados ilustrativos. O traço indica uma leitura ausente.*
+
+[Abrir a prévia e as instruções em português](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin) · [Código em C#](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin/Core) · [Testes](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin/Tests)
+
 ## Comece pela verificação
 
 Execute o diagnóstico na raiz do repositório com Windows PowerShell 5.1 ou PowerShell 7.

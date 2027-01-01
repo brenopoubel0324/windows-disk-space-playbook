@@ -4,6 +4,16 @@
 
 Can this machine run one more Gradle build or Android emulator without running out of disk space? The toolkit compares the expected peak with the free space you want to keep after the run.
 
+## [DiskMargin](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin) for Windows x64
+
+Use this optional desktop dashboard to check free space and find the largest folders on your SSD. The scripts below work independently.
+
+![Sample SSD free space from May 1 to 8. May 4 has no reading. On May 8, 85.45 GiB was free.](docs/diskmargin.png)
+
+*Illustrative data. The dash marks a missing reading.*
+
+[Explore the preview and setup guide in Portuguese](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin) · [C# source](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin/Core) · [Tests](https://github.com/brenopoubel0324/windows-disk-space-playbook/tree/9db7d5e45d48696f49dac0342152a877855f1326/diskmargin/Tests)
+
 ## Start with a read-only check
 
 From the repository root, run this in Windows PowerShell 5.1 or PowerShell 7.
